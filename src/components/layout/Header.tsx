@@ -78,7 +78,9 @@ export const Header: React.FC = () => {
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (location.pathname !== '/explore') {
+    if (searchQuery.trim()) {
+      navigate(`/explore?search=${encodeURIComponent(searchQuery.trim())}`);
+    } else if (location.pathname !== '/explore') {
       navigate('/explore');
     }
   };

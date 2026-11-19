@@ -111,6 +111,25 @@ test('filterBusinesses filters by search query', () => {
   assert.equal(result[0].id, 'b-1');
 });
 
+test('filterBusinesses searches by product title', () => {
+  const sampleProducts = [
+    {
+      id: 'p-1',
+      businessId: 'b-2',
+      title: 'Belgian Chocolate Truffle Bento Cake',
+      description: 'Rich dark ganache',
+      price: 450,
+      isAvailable: true,
+      availabilityTag: 'In Stock' as const,
+      image: '',
+      category: 'bakery-cakes',
+    },
+  ];
+  const result = filterBusinesses(sampleBusinesses, { searchQuery: 'bento' }, sampleProducts as any);
+  assert.equal(result.length, 1);
+  assert.equal(result[0].id, 'b-2');
+});
+
 test('filterBusinesses filters by category and openNow', () => {
   const bakeryOpen = filterBusinesses(sampleBusinesses, { category: 'bakery-cakes', openNowOnly: true });
   assert.equal(bakeryOpen.length, 0);

@@ -25,6 +25,7 @@ export const ExplorePage: React.FC = () => {
   const navigate = useNavigate();
   const {
     businesses,
+    products,
     activeLocation,
     setActiveLocation,
     categories,
@@ -51,11 +52,15 @@ export const ExplorePage: React.FC = () => {
   const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
   const [isMapViewOpen, setIsMapViewOpen] = useState(false);
 
-  // Sync category from URL if present
+  // Sync category and search query from URL if present
   React.useEffect(() => {
     const urlCat = searchParams.get('category');
     if (urlCat) {
       setSelectedCategory(urlCat);
+    }
+    const urlSearch = searchParams.get('search');
+    if (urlSearch) {
+      setSearchQuery(urlSearch);
     }
   }, [searchParams]);
 
@@ -69,19 +74,24 @@ export const ExplorePage: React.FC = () => {
 
   // Filtered results
   const filteredBusinesses = useMemo(() => {
-    return filterBusinesses(businesses, {
-      searchQuery,
-      category: selectedCategory,
-      subcategory: selectedSubcategory,
-      locality: activeLocation,
-      maxDistance,
-      minRating,
-      openNowOnly,
-      featuredOnly,
-      sortBy,
-    });
+    return filterBusinesses(
+      businesses,
+      {
+        searchQuery,
+        category: selectedCategory,
+        subcategory: selectedSubcategory,
+        locality: activeLocation,
+        maxDistance,
+        minRating,
+        openNowOnly,
+        featuredOnly,
+        sortBy,
+      },
+      products
+    );
   }, [
     businesses,
+    products,
     searchQuery,
     selectedCategory,
     selectedSubcategory,

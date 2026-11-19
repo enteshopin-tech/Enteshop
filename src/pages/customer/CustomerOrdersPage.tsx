@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   ShoppingBag,
@@ -34,6 +34,115 @@ export const CustomerOrdersPage: React.FC = () => {
     }
   };
 
+  // Real inquiries from AppContext leads matching currentUser
+  const myRealLeads = useMemo(() => {
+    if (!currentUser) return [];
+    const cleanDigits = (p?: string) => (p ? p.replace(/\D/g, '').slice(-10) : '');
+    const userPhoneDigits = cleanDigits(currentUser.phone);
+    const userNameClean = (currentUser.name || '').toLowerCase().trim();
+    const userEmailClean = (currentUser.email || '').toLowerCase().trim();
+
+    return leads.filter((l) => {
+      const leadPhoneDigits = cleanDigits(l.customerMobile);
+      const phoneMatch = Boolean(userPhoneDigits && leadPhoneDigits && userPhoneDigits === leadPhoneDigits);
+      const nameMatch = Boolean(userNameClean && l.customerName.toLowerCase().trim() === userNameClean);
+      const emailMatch = Boolean(userEmailClean && l.customerEmail && l.customerEmail.toLowerCase().trim() === userEmailClean);
+      return phoneMatch || nameMatch || emailMatch;
+    });
+  }, [leads, currentUser]);
+
+  // Map real leads to customer inquiry view items, falling back to sample inquiries if no real ones exist
+  const customerInquiries = useMemo(() => {
+    if (myRealLeads.length > 0) {
+      return myRealLeads.map((l) => {
+        const biz = businesses.find((b) => b.id === l.businessId);
+        const normalizedStatus = (l.status === 'New'
+          ? 'new'
+          : l.status === 'Contacted' || l.status === 'In Discussion'
+          ? 'contacted'
+          : l.status === 'Confirmed'
+          ? 'confirmed'
+          : l.status === 'Completed'
+          ? 'completed'
+          : 'lost') as any;
+
+        const dateStr = l.createdAt
+          ? new Date(l.createdAt).toLocaleDateString('en-IN', {
+              day: 'numeric',
+              month: 'short',
+              hour: '2-digit',
+              minute: '2-digit',
+            })
+          : 'Recently';
+
+        return {
+          id: l.id,
+          businessId: l.businessId,
+          businessName: l.businessName || biz?.name || 'Local Store',
+          ownerName: biz?.ownerName || 'Business Owner',
+          phone: biz?.phone || l.customerMobile,
+          whatsapp: biz?.whatsapp || biz?.phone || '919447128910',
+          locality: biz?.locality ? `${biz.locality}${biz.district ? `, ${biz.district}` : ''}` : 'Kerala',
+          requirement: l.productTitle ? `${l.productTitle}: ${l.requirement}` : l.requirement,
+          qty: l.quantity || '1 unit / custom',
+          status: normalizedStatus,
+          date: dateStr,
+          quote: l.productTitle ? 'Direct Quote' : 'Discussion',
+        };
+      });
+    }
+
+    return [
+      {
+        id: 'cinq-1',
+        businessId: 'b-2',
+        businessName: 'Sugar Bloom Custom Cakes',
+        ownerName: 'Amina Rahim',
+        phone: '+91 94471 28910',
+        whatsapp: '919447128910',
+        locality: 'Manjeri, Malappuram',
+        requirement: '2 kg Red Velvet custom floral cake with "Happy 25th Anniversary" message. Delivery to Manjeri town on Saturday evening.',
+        qty: '2 kg',
+        status: 'confirmed' as const,
+        date: 'Yesterday, 4:30 PM',
+        quote: '₹1,900',
+      },
+      {
+        id: 'cinq-2',
+        businessId: 'b-5',
+        businessName: 'Thanal Handmade Crafts',
+        ownerName: 'Bindu Suresh',
+        phone: '+91 94460 33441',
+        whatsapp: '919446033441',
+        locality: 'Aluva, Ernakulam',
+        requirement: 'Custom hand-woven jute gift baskets (Set of 5) for family housewarming favor gifts.',
+        qty: '5 baskets',
+        status: 'contacted' as const,
+        date: '2 days ago',
+        quote: '₹2,400',
+      },
+      {
+        id: 'cinq-3',
+        businessId: 'b-1',
+        businessName: 'Malabar Bites Home Catering',
+        ownerName: 'Zainaba Beevi',
+        phone: '+91 98471 20990',
+        whatsapp: '919847120990',
+        locality: 'Kozhikode Beach, Kozhikode',
+        requirement: 'Thalassery Chicken Dum Biryani party tub for 15 guests with date pickle and mint raita.',
+        qty: '15 pax',
+        status: 'completed' as const,
+        date: 'Last week',
+        quote: '₹3,750',
+      },
+    ];
+  }, [myRealLeads, businesses]);
+
+  const filteredInquiries = customerInquiries.filter((inq) => {
+    if (statusFilter === 'all') return true;
+    return inq.status === statusFilter;
+  });
+
   if (!currentUser) {
     return (
       <div className="min-h-[70vh] flex items-center justify-center px-4 py-16 bg-surface-soft">
@@ -68,57 +177,6 @@ export const CustomerOrdersPage: React.FC = () => {
       </div>
     );
   }
-
-  // Sample inquiries for customer orders
-  const customerInquiries = [
-    {
-      id: 'cinq-1',
-      businessId: 'b-2',
-      businessName: 'Sugar Bloom Custom Cakes',
-      ownerName: 'Amina Rahim',
-      phone: '+91 94471 28910',
-      whatsapp: '919447128910',
-      locality: 'Manjeri, Malappuram',
-      requirement: '2 kg Red Velvet custom floral cake with "Happy 25th Anniversary" message. Delivery to Manjeri town on Saturday evening.',
-      qty: '2 kg',
-      status: 'confirmed' as const,
-      date: 'Yesterday, 4:30 PM',
-      quote: '₹1,900',
-    },
-    {
-      id: 'cinq-2',
-      businessId: 'b-5',
-      businessName: 'Thanal Handmade Crafts',
-      ownerName: 'Bindu Suresh',
-      phone: '+91 94460 33441',
-      whatsapp: '919446033441',
-      locality: 'Aluva, Ernakulam',
-      requirement: 'Custom hand-woven jute gift baskets (Set of 5) for family housewarming favor gifts.',
-      qty: '5 baskets',
-      status: 'contacted' as const,
-      date: '2 days ago',
-      quote: '₹2,400',
-    },
-    {
-      id: 'cinq-3',
-      businessId: 'b-1',
-      businessName: 'Malabar Bites Home Catering',
-      ownerName: 'Zainaba Beevi',
-      phone: '+91 98471 20990',
-      whatsapp: '919847120990',
-      locality: 'Kozhikode Beach, Kozhikode',
-      requirement: 'Thalassery Chicken Dum Biryani party tub for 15 guests with date pickle and mint raita.',
-      qty: '15 pax',
-      status: 'completed' as const,
-      date: 'Last week',
-      quote: '₹3,750',
-    },
-  ];
-
-  const filteredInquiries = customerInquiries.filter((inq) => {
-    if (statusFilter === 'all') return true;
-    return inq.status === statusFilter;
-  });
 
   return (
     <div className="min-h-screen bg-surface-soft pb-20">
@@ -287,7 +345,8 @@ export const CustomerOrdersPage: React.FC = () => {
                       <a
                         href={buildWhatsAppLink(
                           inq.whatsapp,
-                          `Hi ${inq.ownerName}, checking on my order from ${inq.businessName} for "${inq.requirement}"`
+                          inq.businessName,
+                          inq.requirement
                         )}
                         target="_blank"
                         rel="noopener noreferrer"

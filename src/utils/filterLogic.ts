@@ -1,6 +1,10 @@
-import type { Business, FilterState, Lead, LeadStatus } from '../types/index.ts';
+import type { Business, FilterState, Lead, LeadStatus, Product } from '../types/index.ts';
 
-export function filterBusinesses(businesses: Business[], filters: Partial<FilterState>): Business[] {
+export function filterBusinesses(
+  businesses: Business[],
+  filters: Partial<FilterState>,
+  products?: Product[]
+): Business[] {
   return businesses.filter((b) => {
     // Only approved businesses appear in public explore & search
     if (b.approvalStatus && b.approvalStatus !== 'Approved') return false;
@@ -8,15 +12,28 @@ export function filterBusinesses(businesses: Business[], filters: Partial<Filter
     // Search Query filter
     if (filters.searchQuery && filters.searchQuery.trim() !== '') {
       const q = filters.searchQuery.toLowerCase().trim();
-      const match =
+      const matchDirect =
         b.name.toLowerCase().includes(q) ||
         b.ownerName.toLowerCase().includes(q) ||
         b.tagline.toLowerCase().includes(q) ||
         b.description.toLowerCase().includes(q) ||
         b.subcategory.toLowerCase().includes(q) ||
         b.locality.toLowerCase().includes(q) ||
+        (b.district && b.district.toLowerCase().includes(q)) ||
         b.tags.some((t) => t.toLowerCase().includes(q));
-      if (!match) return false;
+
+      const matchProduct = products
+        ? products.some(
+            (p) =>
+              p.businessId === b.id &&
+              (p.title.toLowerCase().includes(q) ||
+                p.description.toLowerCase().includes(q) ||
+                (p.badge && p.badge.toLowerCase().includes(q)) ||
+                (p.availabilityTag && p.availabilityTag.toLowerCase().includes(q)))
+          )
+        : false;
+
+      if (!matchDirect && !matchProduct) return false;
     }
 
     // Category filter
@@ -29,9 +46,13 @@ export function filterBusinesses(businesses: Business[], filters: Partial<Filter
       if (b.subcategory.toLowerCase() !== filters.subcategory.toLowerCase()) return false;
     }
 
-    // Locality filter
+    // Locality / District filter
     if (filters.locality && filters.locality !== 'all' && filters.locality !== '') {
-      if (b.locality.toLowerCase() !== filters.locality.toLowerCase()) return false;
+      const loc = filters.locality.toLowerCase();
+      const matchesLocality = b.locality.toLowerCase() === loc;
+      const matchesDistrict = b.district && b.district.toLowerCase() === loc;
+      const matchesServiceArea = b.serviceArea && b.serviceArea.some((sa) => sa.toLowerCase().includes(loc));
+      if (!matchesLocality && !matchesDistrict && !matchesServiceArea) return false;
     }
 
     // Distance filter (km)
@@ -52,6 +73,20 @@ export function filterBusinesses(businesses: Business[], filters: Partial<Filter
     // Featured only filter
     if (filters.featuredOnly) {
       if (!b.isFeatured) return false;
+    }
+
+    // Price range filter
+    if (filters.priceRange && filters.priceRange !== 'all') {
+      if (b.priceRange !== filters.priceRange) return false;
+    }
+
+    // Availability filter
+    if (filters.availability && filters.availability !== 'all' && products) {
+      const bizProds = products.filter((p) => p.businessId === b.id);
+      const matchesAvail = bizProds.some(
+        (p) => p.isAvailable && p.availabilityTag.toLowerCase().includes(filters.availability!.toLowerCase())
+      );
+      if (bizProds.length > 0 && !matchesAvail) return false;
     }
 
     return true;

@@ -33,7 +33,11 @@ export const HomePage: React.FC = () => {
 
   const handleHeroSearch = (e: React.FormEvent) => {
     e.preventDefault();
-    navigate('/explore');
+    if (searchQuery.trim()) {
+      navigate(`/explore?search=${encodeURIComponent(searchQuery.trim())}`);
+    } else {
+      navigate('/explore');
+    }
   };
 
   const handleQuickSearchTag = (tag: string) => {
