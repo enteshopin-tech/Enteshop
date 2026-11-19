@@ -1,0 +1,6 @@
+{
+  "name": "EnteShop",
+  "description": "EnteShop: Home-based business discovery and lead platform for women entrepreneurs in Kerala",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

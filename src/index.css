@@ -1,0 +1,263 @@
+@import "tailwindcss";
+
+@theme {
+  --font-heading: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+
+  --color-plum-50: #FAF4FB;
+  --color-plum-100: #F3E6F7;
+  --color-plum-200: #E7CCEF;
+  --color-plum-300: #D5A6E2;
+  --color-plum-400: #B76EC7;
+  --color-plum-500: #8E3A9F;
+  --color-plum-600: #7B328D;
+  --color-plum-700: #6B2D7B;
+  --color-plum-800: #582465;
+  --color-plum-900: #461C51;
+  --color-plum-950: #290E33;
+
+  --color-marigold-50: #FFFDF5;
+  --color-marigold-100: #FFF9E5;
+  --color-marigold-400: #FBBA43;
+  --color-marigold-500: #F5A623;
+  --color-marigold-600: #D98D10;
+
+  --color-surface-bg: #FFFFFF;
+  --color-surface-soft: #FAF7FC;
+  --color-surface-border: #ECE6F0;
+
+  --color-text-main: #1C1B22;
+  --color-text-secondary: #6B6675;
+  --color-text-tertiary: #9A95A2;
+
+  --color-status-success: #1F8A5F;
+  --color-status-warning: #B7791F;
+  --color-status-error: #C0392B;
+}
+
+:root {
+  font-family: var(--font-sans);
+  color: #1C1B22;
+  background-color: #FFFFFF;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+h1,
+h2,
+h3,
+h4,
+.font-heading {
+  font-family: var(--font-heading);
+}
+
+/* Custom Soft Shadow conforming to design spec */
+.shadow-soft {
+  box-shadow: 0 4px 20px rgba(28, 27, 34, 0.06);
+}
+
+.shadow-soft-hover:hover {
+  box-shadow: 0 10px 28px rgba(28, 27, 34, 0.10);
+}
+
+.shadow-soft-lg {
+  box-shadow: 0 12px 32px rgba(28, 27, 34, 0.08);
+}
+
+/* Hide scrollbar for category and business carousels */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Shimmer animation for skeleton loaders */
+@keyframes shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.skeleton-shimmer {
+  background: linear-gradient(90deg, #F3EFF6 25%, #E9E3EE 50%, #F3EFF6 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.5s infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-shimmer {
+    animation: none;
+    background-color: #F3EFF6;
+  }
+}
+
+/* Smooth scrolling */
+html {
+  scroll-behavior: smooth;
+}
+
+/* Sleek global scrollbar for desktop */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-button {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #d1d5db;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #9ca3af;
+}
+
+/* Custom scrollbar class for scrollable menus and dropdowns */
+.custom-scrollbar::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-button {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: #f8f6fb;
+  border-radius: 9999px;
+  margin: 4px 0;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background: #c8b6d4;
+  border-radius: 9999px;
+}
+
+.custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: #8e3a9f;
+}
+
+.custom-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: #c8b6d4 #f8f6fb;
+}
+
+/* Animated Checkmark Drawing & Pop */
+@keyframes checkmarkCircle {
+  0% {
+    stroke-dashoffset: 220;
+    transform: rotate(-90deg);
+    transform-origin: center;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    transform: rotate(-90deg);
+    transform-origin: center;
+  }
+}
+
+@keyframes checkmarkCheck {
+  0% {
+    stroke-dashoffset: 50;
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+
+@keyframes checkmarkPop {
+  0% {
+    transform: scale(0.65);
+    opacity: 0;
+  }
+  65% {
+    transform: scale(1.12);
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.animate-checkmark-circle {
+  stroke-dasharray: 220;
+  stroke-dashoffset: 220;
+  animation: checkmarkCircle 0.65s cubic-bezier(0.65, 0, 0.45, 1) forwards;
+}
+
+.animate-checkmark-check {
+  stroke-dasharray: 50;
+  stroke-dashoffset: 50;
+  animation: checkmarkCheck 0.45s 0.45s cubic-bezier(0.65, 0, 0.45, 1) forwards;
+}
+
+.animate-checkmark-pop {
+  animation: checkmarkPop 0.55s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+}
+
+/* ==========================================================================
+   Infinite Marquee Animations (Horizontal Category Scroll)
+   ========================================================================== */
+@keyframes marquee-scroll-right {
+  0% {
+    transform: translate3d(-33.333333%, 0, 0);
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes marquee-scroll-left {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-33.333333%, 0, 0);
+  }
+}
+
+.animate-marquee-right {
+  animation: marquee-scroll-right 36s linear infinite;
+  will-change: transform;
+}
+
+.animate-marquee-left {
+  animation: marquee-scroll-left 36s linear infinite;
+  will-change: transform;
+}
+
+/* Pause marquee when hovered */
+.marquee-track:hover .animate-marquee-right,
+.marquee-track:hover .animate-marquee-left {
+  animation-play-state: paused !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-marquee-right,
+  .animate-marquee-left {
+    animation: none !important;
+  }
+}

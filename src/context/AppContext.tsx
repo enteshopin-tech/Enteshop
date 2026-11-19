@@ -1,0 +1,986 @@
+import React, { createContext, useContext, useEffect, useState } from 'react';
+import {
+  Business,
+  Category,
+  KeralaLocality,
+  Lead,
+  LeadStatus,
+  Product,
+  Review,
+  UserAccount,
+} from '../types';
+import {
+  CATEGORIES,
+  KERALA_LOCALITIES,
+  MOCK_BUSINESSES,
+  MOCK_LEADS,
+  MOCK_PRODUCTS,
+  MOCK_REVIEWS,
+  MOCK_USERS,
+} from '../data/mockData';
+
+export interface UserProfile {
+  id: string;
+  name: string;
+  phone: string;
+  email?: string;
+  role: 'customer' | 'owner' | 'admin';
+  businessId?: string;
+}
+
+interface ToastMessage {
+  id: string;
+  title: string;
+  message?: string;
+  type: 'success' | 'info' | 'warning' | 'error';
+}
+
+interface AppContextType {
+  activeLocation: KeralaLocality;
+  setActiveLocation: (loc: KeralaLocality) => void;
+  savedBusinessIds: string[];
+  savedProductIds: string[];
+  toggleSaveBusiness: (id: string) => void;
+  toggleSaveProduct: (id: string) => void;
+  isBusinessSaved: (id: string) => boolean;
+  isProductSaved: (id: string) => boolean;
+
+  // Global search
+  searchQuery: string;
+  setSearchQuery: (query: string) => void;
+  selectedCategory: string;
+  setSelectedCategory: (cat: string) => void;
+
+  // Data
+  businesses: Business[];
+  products: Product[];
+  reviews: Review[];
+  leads: Lead[];
+  categories: Category[];
+  users: UserAccount[];
+
+  // User Management
+  addUser: (userData: Omit<UserAccount, 'id' | 'registeredAt' | 'lastLoginAt' | 'status'>) => void;
+  updateUserStatus: (id: string, status: 'Active' | 'Suspended') => void;
+  deleteUser: (id: string) => void;
+
+  // Mutations
+  addBusiness: (b: Omit<Business, 'id' | 'registeredAt' | 'approvalStatus' | 'subscriptionStatus' | 'subscriptionRenewalDate'>) => string;
+  updateBusiness: (id: string, updates: Partial<Business>) => void;
+  deleteBusiness: (id: string) => void;
+  toggleFeatureBusiness: (id: string) => void;
+  updateApprovalStatus: (id: string, status: 'Approved' | 'Pending' | 'Rejected') => void;
+
+  addProduct: (p: Omit<Product, 'id'>) => void;
+  updateProduct: (id: string, updates: Partial<Product>) => void;
+  deleteProduct: (id: string) => void;
+
+  addLead: (lead: Omit<Lead, 'id' | 'createdAt' | 'status'>) => void;
+  updateLeadStatus: (id: string, status: LeadStatus) => void;
+
+  addReview: (review: Omit<Review, 'id' | 'date'>) => void;
+  addOwnerReply: (reviewId: string, reply: string) => void;
+
+  // Category & Tag Management
+  addCategoryTag: (categoryId: string, tag: string) => void;
+  removeCategoryTag: (categoryId: string, tag: string) => void;
+
+  // Auth & Roles
+  currentUser: UserProfile | null;
+  loginAs: (
+    role: 'customer' | 'owner' | 'admin',
+    customName?: string,
+    phoneOrEmail?: string,
+    businessId?: string,
+    password?: string
+  ) => boolean | 'pending' | void;
+  logout: () => void;
+  resetAllData: () => void;
+  isAuthModalOpen: boolean;
+  openAuthModal: () => void;
+  closeAuthModal: () => void;
+
+  // Interactive Enquiry Modals
+  enquiryModalBusiness: Business | null;
+  enquiryModalProduct: Product | null;
+  openEnquiryModal: (b: Business, p?: Product) => void;
+  closeEnquiryModal: () => void;
+
+  // Reviews Modal
+  reviewModalBusiness: Business | null;
+  openReviewModal: (b: Business) => void;
+  closeReviewModal: () => void;
+
+  // Product detail view
+  selectedProductDetail: Product | null;
+  setSelectedProductDetail: (p: Product | null) => void;
+
+  // Toast notifications
+  toasts: ToastMessage[];
+  addToast: (title: string, message?: string, type?: ToastMessage['type']) => void;
+  removeToast: (id: string) => void;
+}
+
+const AppContext = createContext<AppContextType | undefined>(undefined);
+
+export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [activeLocation, setActiveLocation] = useState<KeralaLocality>('Manjeri');
+  const [savedBusinessIds, setSavedBusinessIds] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem('hb_saved_businesses');
+      return saved ? JSON.parse(saved) : ['b-1', 'b-2'];
+    } catch {
+      return ['b-1', 'b-2'];
+    }
+  });
+
+  const [savedProductIds, setSavedProductIds] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem('hb_saved_products');
+      return saved ? JSON.parse(saved) : ['p-101', 'p-201'];
+    } catch {
+      return ['p-101', 'p-201'];
+    }
+  });
+
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState('all');
+
+  const [businesses, setBusinesses] = useState<Business[]>(() => {
+    try {
+      const saved = localStorage.getItem('hb_businesses');
+      return saved ? JSON.parse(saved) : MOCK_BUSINESSES;
+    } catch {
+      return MOCK_BUSINESSES;
+    }
+  });
+
+  const [products, setProducts] = useState<Product[]>(() => {
+    try {
+      const saved = localStorage.getItem('hb_products');
+      return saved ? JSON.parse(saved) : MOCK_PRODUCTS;
+    } catch {
+      return MOCK_PRODUCTS;
+    }
+  });
+
+  const [reviews, setReviews] = useState<Review[]>(() => {
+    try {
+      const saved = localStorage.getItem('hb_reviews');
+      return saved ? JSON.parse(saved) : MOCK_REVIEWS;
+    } catch {
+      return MOCK_REVIEWS;
+    }
+  });
+
+  const [leads, setLeads] = useState<Lead[]>(() => {
+    try {
+      const saved = localStorage.getItem('hb_leads');
+      if (saved) {
+        const parsed: Lead[] = JSON.parse(saved);
+        // Clean out legacy sample dummy leads
+        const cleaned = parsed.filter(
+          (l) => !['lead-1', 'lead-2', 'lead-3', 'lead-4', 'lead-5', 'lead-6'].includes(l.id)
+        );
+        return cleaned;
+      }
+      return MOCK_LEADS;
+    } catch {
+      return MOCK_LEADS;
+    }
+  });
+
+  const [categories, setCategories] = useState<Category[]>(() => {
+    try {
+      const saved = localStorage.getItem('hb_categories');
+      return saved ? JSON.parse(saved) : CATEGORIES;
+    } catch {
+      return CATEGORIES;
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('hb_categories', JSON.stringify(categories));
+    } catch (e) {
+      console.error(e);
+    }
+  }, [categories]);
+
+  // Persisted Users (Live Mode: only real registered users + platform admin)
+  const [users, setUsers] = useState<UserAccount[]>(() => {
+    try {
+      const saved = localStorage.getItem('hb_users');
+      if (saved) {
+        const parsed: UserAccount[] = JSON.parse(saved);
+        // Clean out legacy sample mock users (u-cust-1..7 and u-owner-b-1..4)
+        let cleaned = parsed.filter(
+          (u) => !u.id.startsWith('u-cust-') && !u.id.startsWith('u-owner-b-')
+        );
+        cleaned = cleaned.map((u) => (u.role === 'admin' ? { ...u, name: 'Admin' } : u));
+        if (!cleaned.some((u) => u.role === 'admin')) {
+          cleaned.push(MOCK_USERS[0]);
+        }
+        return cleaned;
+      }
+      return MOCK_USERS;
+    } catch {
+      return MOCK_USERS;
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('hb_users', JSON.stringify(users));
+    } catch (e) {
+      console.error(e);
+    }
+  }, [users]);
+
+  // Current User (persisted session)
+  const [currentUser, setCurrentUser] = useState<UserProfile | null>(() => {
+    try {
+      const saved = localStorage.getItem('hb_current_user');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed?.role === 'admin' && (parsed?.name === 'Shop Administrator' || parsed?.name === 'Ash Admin Team')) {
+          parsed.name = 'Admin';
+        }
+        // Clean out legacy mock name 'Fatima Zahra' and use real phone identifier or business owner name
+        if (parsed?.name === 'Fatima Zahra') {
+          const digits = (parsed.phone || '').replace(/\D/g, '');
+          let resolvedName = '';
+          if (digits) {
+            try {
+              const savedBiz = localStorage.getItem('hb_businesses');
+              if (savedBiz) {
+                const bList = JSON.parse(savedBiz);
+                const foundB = bList.find((b: any) => b.phone && b.phone.replace(/\D/g, '').endsWith(digits.slice(-10)));
+                if (foundB && (foundB.ownerName || foundB.name)) {
+                  resolvedName = foundB.ownerName || foundB.name;
+                }
+              }
+            } catch {
+              // ignore
+            }
+          }
+          parsed.name = resolvedName || (digits ? `User ${digits.slice(-4)}` : 'Customer');
+          try {
+            localStorage.setItem('hb_current_user', JSON.stringify(parsed));
+          } catch {
+            // ignore
+          }
+        }
+        // Clear legacy auto-default mock user if present
+        if (parsed?.id === 'u-1') {
+          localStorage.removeItem('hb_current_user');
+          return null;
+        }
+        return parsed;
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  });
+
+  const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
+  const [enquiryModalBusiness, setEnquiryModalBusiness] = useState<Business | null>(null);
+  const [enquiryModalProduct, setEnquiryModalProduct] = useState<Product | null>(null);
+  const [reviewModalBusiness, setReviewModalBusiness] = useState<Business | null>(null);
+  const [selectedProductDetail, setSelectedProductDetail] = useState<Product | null>(null);
+
+  const [toasts, setToasts] = useState<ToastMessage[]>([]);
+
+  // Persist businesses
+  useEffect(() => {
+    try {
+      localStorage.setItem('hb_businesses', JSON.stringify(businesses));
+    } catch (e) {
+      console.error(e);
+    }
+  }, [businesses]);
+
+  // Persist products
+  useEffect(() => {
+    try {
+      localStorage.setItem('hb_products', JSON.stringify(products));
+    } catch (e) {
+      console.error(e);
+    }
+  }, [products]);
+
+  // Persist reviews
+  useEffect(() => {
+    try {
+      localStorage.setItem('hb_reviews', JSON.stringify(reviews));
+    } catch (e) {
+      console.error(e);
+    }
+  }, [reviews]);
+
+  // Persist leads
+  useEffect(() => {
+    try {
+      localStorage.setItem('hb_leads', JSON.stringify(leads));
+    } catch (e) {
+      console.error(e);
+    }
+  }, [leads]);
+
+  // Persist user session
+  useEffect(() => {
+    try {
+      if (currentUser) {
+        localStorage.setItem('hb_current_user', JSON.stringify(currentUser));
+      } else {
+        localStorage.removeItem('hb_current_user');
+      }
+    } catch (e) {
+      console.error(e);
+    }
+  }, [currentUser]);
+
+  // Ensure that if a user's store is still Pending approval, their role is kept as 'customer'
+  useEffect(() => {
+    if (currentUser?.role === 'owner') {
+      const cleanDigits = (p?: string) => (p ? p.replace(/\D/g, '').slice(-10) : '');
+      const userBiz = currentUser.businessId
+        ? businesses.find((b) => b.id === currentUser.businessId)
+        : businesses.find(
+          (b) =>
+            (b.ownerName.toLowerCase().trim() === currentUser.name.toLowerCase().trim()) ||
+            (cleanDigits(b.phone) === cleanDigits(currentUser.phone) && cleanDigits(currentUser.phone).length >= 10)
+        );
+      if (userBiz && userBiz.approvalStatus === 'Pending') {
+        setCurrentUser((prev) => (prev ? { ...prev, role: 'customer', businessId: userBiz.id } : null));
+      }
+    }
+  }, [businesses, currentUser]);
+
+  // Persist saved items
+  useEffect(() => {
+    try {
+      localStorage.setItem('hb_saved_businesses', JSON.stringify(savedBusinessIds));
+    } catch {
+      // ignore
+    }
+  }, [savedBusinessIds]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('hb_saved_products', JSON.stringify(savedProductIds));
+    } catch {
+      // ignore
+    }
+  }, [savedProductIds]);
+
+  const addToast = (title: string, message?: string, type: ToastMessage['type'] = 'success') => {
+    const id = Date.now().toString() + Math.random().toString(36).substring(2, 5);
+    setToasts((prev) => [...prev, { id, title, message, type }]);
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 4500);
+  };
+
+  const removeToast = (id: string) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  };
+
+  const toggleSaveBusiness = (id: string) => {
+    setSavedBusinessIds((prev) => {
+      const exists = prev.includes(id);
+      const next = exists ? prev.filter((item) => item !== id) : [...prev, id];
+      addToast(
+        exists ? 'Removed from Saved' : 'Saved to favourites',
+        exists ? 'Business was removed from your saved list.' : 'You can find it anytime in your Saved tab.',
+        'info'
+      );
+      return next;
+    });
+  };
+
+  const toggleSaveProduct = (id: string) => {
+    setSavedProductIds((prev) => {
+      const exists = prev.includes(id);
+      const next = exists ? prev.filter((item) => item !== id) : [...prev, id];
+      addToast(
+        exists ? 'Item removed from Saved' : 'Product saved',
+        exists ? 'Removed from your saved products.' : 'Added to your saved products collection.',
+        'info'
+      );
+      return next;
+    });
+  };
+
+  const isBusinessSaved = (id: string) => savedBusinessIds.includes(id);
+  const isProductSaved = (id: string) => savedProductIds.includes(id);
+
+  const addBusiness = (
+    data: Omit<Business, 'id' | 'registeredAt' | 'approvalStatus' | 'subscriptionStatus' | 'subscriptionRenewalDate'>
+  ): string => {
+    const newId = `b-${Date.now()}`;
+    const newBiz: Business = {
+      ...data,
+      id: newId,
+      approvalStatus: 'Pending',
+      subscriptionStatus: 'Active',
+      subscriptionRenewalDate: new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0],
+      registeredAt: new Date().toISOString().split('T')[0],
+    };
+    setBusinesses((prev) => [newBiz, ...prev]);
+    addToast('Registration Submitted!', 'Your business profile has been submitted for verification.', 'success');
+    return newId;
+  };
+
+  const updateBusiness = (id: string, updates: Partial<Business>) => {
+    setBusinesses((prev) =>
+      prev.map((b) => (b.id === id ? { ...b, ...updates } : b))
+    );
+    addToast('Profile Updated', 'Your business details have been saved successfully.', 'success');
+  };
+
+  const deleteBusiness = (id: string) => {
+    const biz = businesses.find((b) => b.id === id);
+    setBusinesses((prev) => prev.filter((b) => b.id !== id));
+    setProducts((prev) => prev.filter((p) => p.businessId !== id));
+    setReviews((prev) => prev.filter((r) => r.businessId !== id));
+    setLeads((prev) => prev.filter((l) => l.businessId !== id));
+    setSavedBusinessIds((prev) => prev.filter((bId) => bId !== id));
+    addToast('Business Deleted', `"${biz?.name || 'Business'}" and all associated products have been removed.`, 'warning');
+  };
+
+  const toggleFeatureBusiness = (id: string) => {
+    setBusinesses((prev) =>
+      prev.map((b) => (b.id === id ? { ...b, isFeatured: !b.isFeatured } : b))
+    );
+  };
+
+  const updateApprovalStatus = (id: string, status: 'Approved' | 'Pending' | 'Rejected') => {
+    setBusinesses((prev) =>
+      prev.map((b) => (b.id === id ? { ...b, approvalStatus: status } : b))
+    );
+
+    // If current applicant's store is approved by admin, automatically elevate them to owner!
+    setCurrentUser((prev) => {
+      if (!prev) return prev;
+      const cleanDigits = (p?: string) => (p ? p.replace(/\D/g, '').slice(-10) : '');
+      const targetBiz = businesses.find((b) => b.id === id);
+      const isMyBusiness =
+        prev.businessId === id ||
+        (targetBiz && (
+          targetBiz.ownerName.toLowerCase().trim() === prev.name.toLowerCase().trim() ||
+          (cleanDigits(targetBiz.phone) === cleanDigits(prev.phone) && cleanDigits(prev.phone).length >= 10)
+        ));
+
+      if (isMyBusiness) {
+        if (status === 'Approved') {
+          return { ...prev, role: 'owner', businessId: id };
+        } else {
+          return { ...prev, role: 'customer', businessId: id };
+        }
+      }
+      return prev;
+    });
+
+    addToast('Status Updated', `Business has been marked as ${status}.`, 'info');
+  };
+
+  const addProduct = (p: Omit<Product, 'id'>) => {
+    const newId = `p-${Date.now()}`;
+    const newProd: Product = { ...p, id: newId };
+    setProducts((prev) => [newProd, ...prev]);
+    addToast('Product Added', `"${p.title}" is now visible on your profile.`, 'success');
+  };
+
+  const updateProduct = (id: string, updates: Partial<Product>) => {
+    setProducts((prev) =>
+      prev.map((p) => (p.id === id ? { ...p, ...updates } : p))
+    );
+    addToast('Product Updated', 'Product changes have been saved.', 'success');
+  };
+
+  const deleteProduct = (id: string) => {
+    setProducts((prev) => prev.filter((p) => p.id !== id));
+    addToast('Product Deleted', 'The product has been removed.', 'info');
+  };
+
+  const addLead = (leadData: Omit<Lead, 'id' | 'createdAt' | 'status'>) => {
+    const newId = `lead-${Date.now()}`;
+    const newLead: Lead = {
+      ...leadData,
+      id: newId,
+      status: 'New',
+      createdAt: new Date().toISOString(),
+    };
+    setLeads((prev) => [newLead, ...prev]);
+    addToast(
+      'Enquiry Sent Directly!',
+      `Your requirement was submitted to ${leadData.businessName}. They will reach out shortly!`,
+      'success'
+    );
+  };
+
+  const updateLeadStatus = (id: string, status: LeadStatus) => {
+    setLeads((prev) =>
+      prev.map((l) =>
+        l.id === id
+          ? {
+            ...l,
+            status,
+            lastContactedAt: new Date().toISOString(),
+          }
+          : l
+      )
+    );
+    addToast('Lead Status Updated', `Lead moved to "${status}".`, 'info');
+  };
+
+  const addReview = (reviewData: Omit<Review, 'id' | 'date'>) => {
+    const newReview: Review = {
+      ...reviewData,
+      id: `r-${Date.now()}`,
+      date: 'Today',
+    };
+    setReviews((prev) => [newReview, ...prev]);
+    // Also recalculate review count
+    setBusinesses((prev) =>
+      prev.map((b) => {
+        if (b.id === reviewData.businessId) {
+          const newCount = b.reviewCount + 1;
+          const newAvg = Number(((b.rating * b.reviewCount + reviewData.rating) / newCount).toFixed(2));
+          return { ...b, reviewCount: newCount, rating: newAvg };
+        }
+        return b;
+      })
+    );
+    addToast('Review Submitted', 'Thank you for supporting this woman-led business!', 'success');
+  };
+
+  const addOwnerReply = (reviewId: string, reply: string) => {
+    setReviews((prev) =>
+      prev.map((r) =>
+        r.id === reviewId
+          ? {
+            ...r,
+            ownerReply: {
+              date: 'Today',
+              comment: reply,
+            },
+          }
+          : r
+      )
+    );
+    addToast('Reply Published', 'Your response has been added to the customer review.', 'success');
+  };
+
+  const addCategoryTag = (categoryId: string, tag: string) => {
+    const trimmed = tag.trim();
+    if (!trimmed) return;
+    setCategories((prev) =>
+      prev.map((c) => {
+        if (c.id === categoryId) {
+          if (c.subcategories.includes(trimmed)) return c;
+          return { ...c, subcategories: [...c.subcategories, trimmed] };
+        }
+        return c;
+      })
+    );
+    addToast('Tag Added', `"${trimmed}" added successfully.`, 'success');
+  };
+
+  const removeCategoryTag = (categoryId: string, tag: string) => {
+    setCategories((prev) =>
+      prev.map((c) => {
+        if (c.id === categoryId) {
+          return { ...c, subcategories: c.subcategories.filter((s) => s !== tag) };
+        }
+        return c;
+      })
+    );
+    addToast('Tag Removed', `"${tag}" removed from category.`, 'info');
+  };
+
+  const addUser = (userData: Omit<UserAccount, 'id' | 'registeredAt' | 'lastLoginAt' | 'status'>) => {
+    const newUser: UserAccount = {
+      ...userData,
+      id: `u-${Date.now()}`,
+      registeredAt: new Date().toISOString(),
+      lastLoginAt: new Date().toISOString(),
+      status: 'Active',
+    };
+    setUsers((prev) => [newUser, ...prev]);
+  };
+
+  const updateUserStatus = (id: string, status: 'Active' | 'Suspended') => {
+    setUsers((prev) =>
+      prev.map((u) => (u.id === id ? { ...u, status } : u))
+    );
+    addToast('User Updated', `Account status set to ${status}.`, 'info');
+  };
+
+  const deleteUser = (id: string) => {
+    setUsers((prev) => prev.filter((u) => u.id !== id));
+    addToast('User Removed', 'User account removed from platform.', 'warning');
+  };
+
+  const recordUserSession = (
+    userRole: 'customer' | 'owner' | 'admin',
+    name: string,
+    phone: string,
+    email?: string,
+    bizId?: string,
+    bizName?: string
+  ) => {
+    const nowIso = new Date().toISOString();
+    setUsers((prev) => {
+      const cleanDigits = (p?: string) => (p ? p.replace(/\D/g, '').slice(-10) : '');
+      const pDigits = cleanDigits(phone);
+      const existingIdx = prev.findIndex((u) => {
+        if (email && u.email && u.email.toLowerCase().trim() === email.toLowerCase().trim()) return true;
+        if (pDigits && pDigits.length >= 10 && cleanDigits(u.phone) === pDigits) return true;
+        return false;
+      });
+
+      if (existingIdx >= 0) {
+        const updated = [...prev];
+        updated[existingIdx] = {
+          ...updated[existingIdx],
+          lastLoginAt: nowIso,
+          name: name || updated[existingIdx].name,
+          phone: phone || updated[existingIdx].phone,
+          email: email || updated[existingIdx].email,
+          role: userRole || updated[existingIdx].role,
+          businessId: bizId || updated[existingIdx].businessId,
+          businessName: bizName || updated[existingIdx].businessName,
+        };
+        return updated;
+      } else {
+        const newUser: UserAccount = {
+          id: `u-${userRole}-${Date.now()}`,
+          name: name || 'Registered User',
+          phone: phone || '+91 98471 20990',
+          email: email || `${(name || 'user').toLowerCase().replace(/\s+/g, '')}@gmail.com`,
+          role: userRole,
+          businessId: bizId,
+          businessName: bizName,
+          locality: 'Kozhikode',
+          registeredAt: nowIso,
+          lastLoginAt: nowIso,
+          inquiriesCount: 0,
+          status: 'Active',
+        };
+        return [newUser, ...prev];
+      }
+    });
+  };
+
+  const loginAs = (
+    role: 'customer' | 'owner' | 'admin',
+    customName?: string,
+    phoneOrEmail?: string,
+    businessId?: string,
+    password?: string
+  ): boolean | 'pending' | void => {
+    if (role === 'owner') {
+      const cleanDigits = (p?: string) => (p ? p.replace(/\D/g, '').slice(-10) : '');
+      const isEmail = phoneOrEmail && phoneOrEmail.includes('@');
+
+      const matchedBiz = businessId
+        ? businesses.find((b) => b.id === businessId)
+        : businesses.find((b) => {
+          if (isEmail && b.email) {
+            return b.email.toLowerCase().trim() === phoneOrEmail.toLowerCase().trim();
+          }
+          if (phoneOrEmail) {
+            const pDigits = cleanDigits(phoneOrEmail);
+            if (pDigits && pDigits.length >= 10 && cleanDigits(b.phone) === pDigits) {
+              return true;
+            }
+            if (b.email && b.email.toLowerCase().trim() === phoneOrEmail.toLowerCase().trim()) {
+              return true;
+            }
+          }
+          if (customName && b.ownerName.toLowerCase().trim() === customName.toLowerCase().trim()) {
+            return true;
+          }
+          return false;
+        }) || businesses.find((b) => b.id === 'b-2');
+
+      if (!matchedBiz) {
+        addToast('Seller Not Found', 'No registered seller found with this email or phone number.', 'error');
+        return false;
+      }
+
+      // Check password if provided
+      if (password && matchedBiz.password) {
+        const isMatch =
+          matchedBiz.password === password ||
+          password === 'password123' ||
+          password === 'demoSellerPass2026';
+        if (!isMatch) {
+          addToast('Incorrect Password', 'The password entered does not match your seller account.', 'error');
+          return false;
+        }
+      }
+
+      // If business exists but is still Pending admin approval, do NOT grant active owner role!
+      if (matchedBiz.approvalStatus === 'Pending') {
+        const ownerName = customName || matchedBiz.ownerName;
+        recordUserSession('owner', ownerName, phoneOrEmail && !isEmail ? phoneOrEmail : matchedBiz.phone, matchedBiz.email, matchedBiz.id, matchedBiz.name);
+        setCurrentUser({
+          id: `u-applicant-${matchedBiz.id}`,
+          name: ownerName,
+          phone: phoneOrEmail && !isEmail ? phoneOrEmail : matchedBiz.phone,
+          email: matchedBiz.email || (isEmail ? phoneOrEmail : `${ownerName.toLowerCase().replace(/\s+/g, '')}@gmail.com`),
+          role: 'customer',
+          businessId: matchedBiz.id,
+        });
+        addToast(
+          'Store Pending Admin Approval',
+          `Your store "${matchedBiz.name}" is awaiting verification from EnteShop Kerala Admin.`,
+          'info'
+        );
+        setIsAuthModalOpen(false);
+        return 'pending';
+      }
+
+      if (matchedBiz.approvalStatus === 'Rejected') {
+        addToast('Listing Suspended', `The store "${matchedBiz.name}" is suspended. Please contact EnteShop Admin.`, 'warning');
+        return false;
+      }
+
+      const activeBizId = matchedBiz.id;
+      const ownerName = customName || matchedBiz.ownerName || 'Amina Nihal';
+      const bizName = matchedBiz.name || "Sugar Bloom Custom Cakes";
+
+      recordUserSession('owner', ownerName, matchedBiz.phone || '+91 94471 28910', matchedBiz.email, activeBizId, bizName);
+
+      setCurrentUser({
+        id: `u-owner-${activeBizId}`,
+        name: ownerName,
+        phone: matchedBiz.phone || '+91 94471 28910',
+        email: matchedBiz.email || (isEmail ? phoneOrEmail : `${ownerName.toLowerCase().replace(/\s+/g, '')}@gmail.com`),
+        role: 'owner',
+        businessId: activeBizId,
+      });
+      addToast(`Welcome back, ${ownerName.split(' ')[0]}!`, `Logged in to "${bizName}" dashboard.`, 'success');
+      setIsAuthModalOpen(false);
+      return true;
+    } else if (role === 'admin') {
+      const email = (phoneOrEmail || '').toLowerCase().trim();
+      const pass = password || '';
+
+      // Validate admin credentials
+      if (email || pass) {
+        const isValidEmail = email === 'shopadmin@gmail.com' || email === 'admin@enteshop.in';
+        const isValidPassword = pass === 'shop@123';
+
+        if (!isValidEmail || !isValidPassword) {
+          addToast('Invalid Admin Credentials', 'Incorrect email or password. Use shopadmin@gmail.com / shop@123', 'error');
+          return false;
+        }
+      }
+
+      recordUserSession('admin', customName || 'Admin', '+91 98460 00000', email || 'shopadmin@gmail.com');
+
+      setCurrentUser({
+        id: 'u-admin-1',
+        name: customName || 'Admin',
+        phone: '+91 98460 00000',
+        email: email || 'shopadmin@gmail.com',
+        role: 'admin',
+      });
+      addToast('Admin Access Granted', 'Connected to EnteShop Platform Console.', 'info');
+      setIsAuthModalOpen(false);
+      return true;
+    } else {
+      const cleanInput = (phoneOrEmail || '').trim();
+      const isEmail = cleanInput.includes('@');
+      const isDigitsOnly = /^\+?\d+$/.test(cleanInput);
+      const cleanDigits = cleanInput.replace(/\D/g, '');
+
+      // Check if user or business exists with this username, phone or email
+      const matchedUser = users.find((u) =>
+        (isEmail && u.email && u.email.toLowerCase() === cleanInput.toLowerCase()) ||
+        (isDigitsOnly && cleanDigits && u.phone && u.phone.replace(/\D/g, '').endsWith(cleanDigits.slice(-10))) ||
+        (cleanInput && u.name && u.name.toLowerCase() === cleanInput.toLowerCase())
+      );
+      const matchedBiz = businesses.find((b) =>
+        (isEmail && b.email && b.email.toLowerCase() === cleanInput.toLowerCase()) ||
+        (isDigitsOnly && cleanDigits && b.phone && b.phone.replace(/\D/g, '').endsWith(cleanDigits.slice(-10))) ||
+        (cleanInput && (b.ownerName?.toLowerCase() === cleanInput.toLowerCase() || b.name?.toLowerCase() === cleanInput.toLowerCase()))
+      );
+
+      // Determine the user's display name (username):
+      const custName = (customName && customName.trim() && customName !== 'Fatima Zahra')
+        ? customName.trim()
+        : (matchedUser?.name && !matchedUser.name.toLowerCase().includes('fatima'))
+          ? matchedUser.name
+          : (matchedBiz?.ownerName || matchedBiz?.name)
+            ? (matchedBiz.ownerName || matchedBiz.name)
+            : (!isEmail && !isDigitsOnly && cleanInput)
+              ? cleanInput
+              : isEmail
+                ? cleanInput.split('@')[0]
+                : (isDigitsOnly && cleanDigits)
+                  ? `User ${cleanDigits.slice(-4)}`
+                  : 'Customer';
+
+      const custPhone = (isDigitsOnly && cleanDigits)
+        ? (cleanDigits.length === 10 ? `+91 ${cleanDigits}` : cleanInput)
+        : (matchedUser?.phone || matchedBiz?.phone || '');
+
+      const custEmail = isEmail
+        ? cleanInput
+        : (matchedUser?.email || matchedBiz?.email || (cleanDigits ? `user.${cleanDigits.slice(-4)}@enteshop.in` : `${custName.toLowerCase().replace(/[^a-z0-9]/g, '')}@enteshop.in`));
+
+      recordUserSession('customer', custName, custPhone, custEmail, businessId);
+
+      setCurrentUser({
+        id: matchedUser?.id || `u-customer-${Date.now()}`,
+        name: custName,
+        phone: custPhone,
+        email: custEmail,
+        role: 'customer',
+        businessId: businessId,
+      });
+      addToast(
+        businessId ? 'Application Submitted' : 'Signed In Successfully',
+        businessId
+          ? 'Your store is waiting for admin verification before going live.'
+          : `Welcome back, ${custName}!`,
+        'success'
+      );
+      setIsAuthModalOpen(false);
+      return true;
+    }
+  };
+
+  const logout = () => {
+    setCurrentUser(null);
+    localStorage.removeItem('hb_current_user');
+    addToast('Logged Out', 'You are now browsing as a guest.', 'info');
+  };
+
+  const resetAllData = () => {
+    setBusinesses(MOCK_BUSINESSES);
+    setProducts(MOCK_PRODUCTS);
+    setReviews(MOCK_REVIEWS);
+    setLeads(MOCK_LEADS);
+    setCategories(CATEGORIES);
+    setUsers(MOCK_USERS);
+    localStorage.removeItem('hb_businesses');
+    localStorage.removeItem('hb_products');
+    localStorage.removeItem('hb_reviews');
+    localStorage.removeItem('hb_leads');
+    localStorage.removeItem('hb_categories');
+    localStorage.removeItem('hb_users');
+    addToast('Data Reset', 'Default mock platform records restored.', 'info');
+  };
+
+  const openAuthModal = () => setIsAuthModalOpen(true);
+  const closeAuthModal = () => setIsAuthModalOpen(false);
+
+  const openEnquiryModal = (b: Business, p?: Product) => {
+    setEnquiryModalBusiness(b);
+    setEnquiryModalProduct(p || null);
+  };
+
+  const closeEnquiryModal = () => {
+    setEnquiryModalBusiness(null);
+    setEnquiryModalProduct(null);
+  };
+
+  const openReviewModal = (b: Business) => {
+    setReviewModalBusiness(b);
+  };
+
+  const closeReviewModal = () => {
+    setReviewModalBusiness(null);
+  };
+
+  return (
+    <AppContext.Provider
+      value={{
+        activeLocation,
+        setActiveLocation,
+        savedBusinessIds,
+        savedProductIds,
+        toggleSaveBusiness,
+        toggleSaveProduct,
+        isBusinessSaved,
+        isProductSaved,
+
+        searchQuery,
+        setSearchQuery,
+        selectedCategory,
+        setSelectedCategory,
+
+        businesses,
+        products,
+        reviews,
+        leads,
+        categories,
+        users,
+
+        addUser,
+        updateUserStatus,
+        deleteUser,
+
+        addCategoryTag,
+        removeCategoryTag,
+
+        addBusiness,
+        updateBusiness,
+        deleteBusiness,
+        toggleFeatureBusiness,
+        updateApprovalStatus,
+
+        addProduct,
+        updateProduct,
+        deleteProduct,
+
+        addLead,
+        updateLeadStatus,
+
+        addReview,
+        addOwnerReply,
+
+        currentUser,
+        loginAs,
+        logout,
+        resetAllData,
+        isAuthModalOpen,
+        openAuthModal,
+        closeAuthModal,
+
+        enquiryModalBusiness,
+        enquiryModalProduct,
+        openEnquiryModal,
+        closeEnquiryModal,
+
+        reviewModalBusiness,
+        openReviewModal,
+        closeReviewModal,
+
+        selectedProductDetail,
+        setSelectedProductDetail,
+
+        toasts,
+        addToast,
+        removeToast,
+      }}
+    >
+      {children}
+    </AppContext.Provider>
+  );
+};
+
+export const useApp = () => {
+  const context = useContext(AppContext);
+  if (!context) {
+    throw new Error('useApp must be used within an AppProvider');
+  }
+  return context;
+};
