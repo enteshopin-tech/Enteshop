@@ -800,7 +800,13 @@ export const BusinessProfilePage: React.FC = () => {
                         type="text"
                         value={sidebarQty}
                         onChange={(e) => setSidebarQty(e.target.value)}
-                        placeholder="e.g. 5 pax"
+                        placeholder={
+                          business.category === 'bakery-cakes'
+                            ? 'e.g. 1 kg, 2 kg'
+                            : business.category === 'catering-meals'
+                            ? 'e.g. 15 pax, 5kg pot'
+                            : 'e.g. 1 unit / custom'
+                        }
                         className="w-full px-3 py-1.5 text-xs rounded-xl border border-surface-border focus:outline-none focus:ring-2 focus:ring-plum-700"
                       />
                     </div>
