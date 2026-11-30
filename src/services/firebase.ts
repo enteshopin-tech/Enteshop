@@ -1,13 +1,13 @@
 import { UserAccount } from '../types';
 
 export const FIREBASE_CONFIG = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || 'AIzaSyALiEFt86mnXvW6uocmzvdKcX8JwxhA7p8',
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || 'enteshop-283c1.firebaseapp.com',
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || 'enteshop-283c1',
-  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || 'enteshop-283c1.firebasestorage.app',
-  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || '718292425457',
-  appId: import.meta.env.VITE_FIREBASE_APP_ID || '1:718292425457:web:0f86c99b63d4b69512e750',
-  measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID || 'G-4LS2675SGX',
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || 'AIzaSyAreasrZKV0_sYHJAU18WEjoKWAPZ7A3Cc',
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || 'enteshop-633d2.firebaseapp.com',
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || 'enteshop-633d2',
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || 'enteshop-633d2.firebasestorage.app',
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || '276516934666',
+  appId: import.meta.env.VITE_FIREBASE_APP_ID || '1:276516934666:web:faaed8e1ed31ffb7087bf3',
+  measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID || 'G-VL4X9ZDJ6E',
 };
 
 const AUTH_SIGNUP_URL = `https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=${FIREBASE_CONFIG.apiKey}`;
