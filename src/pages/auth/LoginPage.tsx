@@ -22,9 +22,16 @@ export const LoginPage: React.FC = () => {
   const { loginAs, currentUser, addToast } = useApp();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const defaultRole = (searchParams.get('role') as 'customer' | 'owner' | 'admin') || 'customer';
 
-  const [selectedRole, setSelectedRole] = useState<'customer' | 'owner' | 'admin'>(defaultRole);
+  // Redirect admin directly to dedicated admin portal
+  React.useEffect(() => {
+    if (searchParams.get('role') === 'admin') {
+      navigate('/admin/login', { replace: true });
+    }
+  }, [searchParams, navigate]);
+
+  const defaultRole = (searchParams.get('role') === 'owner' ? 'owner' : 'customer') as 'customer' | 'owner';
+  const [selectedRole, setSelectedRole] = useState<'customer' | 'owner'>(defaultRole);
   const [emailOrPhone, setEmailOrPhone] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -48,7 +55,7 @@ export const LoginPage: React.FC = () => {
   }, [currentUser, navigate]);
 
   // Role quick setup on tab switch
-  const handleRoleTabChange = (role: 'customer' | 'owner' | 'admin') => {
+  const handleRoleTabChange = (role: 'customer' | 'owner') => {
     setSelectedRole(role);
     setEmailOrPhone('');
     setPassword('');
@@ -61,12 +68,7 @@ export const LoginPage: React.FC = () => {
     setTimeout(() => {
       setLoading(false);
       // Perform Authentication & Role Check
-      if (selectedRole === 'admin') {
-        const result = loginAs('admin', 'Admin', emailOrPhone.trim(), undefined, password);
-        if (result === true) {
-          navigate('/admin');
-        }
-      } else if (selectedRole === 'owner') {
+      if (selectedRole === 'owner') {
         const result = loginAs('owner', undefined, emailOrPhone, undefined, password);
         if (result === true) {
           navigate('/dashboard');
@@ -81,7 +83,7 @@ export const LoginPage: React.FC = () => {
   };
 
   // Instant 1-Click Role Direct Logins
-  const handleQuickLogin = (role: 'customer' | 'owner' | 'admin') => {
+  const handleQuickLogin = (role: 'customer' | 'owner') => {
     if (role === 'customer') {
       loginAs('customer', 'Customer', '+91 98471 20990');
       addToast('Customer Login Verified', 'Logged in as Customer', 'success');
@@ -90,10 +92,6 @@ export const LoginPage: React.FC = () => {
       loginAs('owner', 'Amina Rahim', '+91 94471 28910', 'b-2');
       addToast('Owner Login Verified', 'Logged in as Amina (Sugar Bloom Cakes)', 'success');
       navigate('/dashboard');
-    } else {
-      loginAs('admin', 'Admin', '+91 98460 00000');
-      addToast('Admin Login Verified', 'Logged in as Platform Admin', 'info');
-      navigate('/admin');
     }
   };
 
@@ -139,7 +137,7 @@ export const LoginPage: React.FC = () => {
             <label className="block text-xs font-bold text-slate-600 uppercase tracking-wider mb-2">
               Select Your Account Role:
             </label>
-            <div className="grid grid-cols-3 gap-2 p-1.5 bg-slate-100 rounded-2xl">
+            <div className="grid grid-cols-2 gap-2 p-1.5 bg-slate-100 rounded-2xl">
               <button
                 type="button"
                 onClick={() => handleRoleTabChange('customer')}
@@ -170,22 +168,6 @@ export const LoginPage: React.FC = () => {
                   <span>Owner</span>
                 </div>
                 <span className="text-[10px] text-slate-400 font-normal mt-0.5">Home Business</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleRoleTabChange('admin')}
-                className={`flex flex-col items-center justify-center py-2.5 px-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                  selectedRole === 'admin'
-                    ? 'bg-slate-900 text-amber-400 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                <div className="flex items-center gap-1.5">
-                  <ShieldAlert className="w-3.5 h-3.5 text-amber-500" />
-                  <span>Admin</span>
-                </div>
-                <span className="text-[10px] text-slate-400 font-normal mt-0.5">Platform Staff</span>
               </button>
             </div>
           </div>
@@ -221,16 +203,6 @@ export const LoginPage: React.FC = () => {
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             )}
-            {selectedRole === 'admin' && (
-              <button
-                type="button"
-                onClick={() => handleQuickLogin('admin')}
-                className="w-full py-2 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-amber-400 text-xs font-bold transition-colors flex items-center justify-center gap-2 cursor-pointer shadow-soft"
-              >
-                <span>Sign in as Admin (Admin Dashboard)</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
-            )}
           </div>
 
           <div className="relative flex items-center justify-center mb-5">
@@ -244,9 +216,7 @@ export const LoginPage: React.FC = () => {
           <form onSubmit={handleAuthenticate} className="space-y-4">
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                {selectedRole === 'admin'
-                  ? 'Administrator Staff Email'
-                  : selectedRole === 'owner'
+                {selectedRole === 'owner'
                   ? 'Registered Business Email'
                   : 'Customer Username, Mobile or Email'}
               </label>
@@ -257,14 +227,12 @@ export const LoginPage: React.FC = () => {
                   <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 )}
                 <input
-                  type={selectedRole === 'owner' || selectedRole === 'admin' ? 'email' : 'text'}
+                  type={selectedRole === 'owner' ? 'email' : 'text'}
                   required
                   value={emailOrPhone}
                   onChange={(e) => setEmailOrPhone(e.target.value)}
                   placeholder={
-                    selectedRole === 'admin'
-                      ? 'shopadmin@gmail.com'
-                      : selectedRole === 'owner'
+                    selectedRole === 'owner'
                       ? 'amina.bakes@gmail.com'
                       : 'e.g. your_username, mobile or email'
                   }
@@ -313,9 +281,7 @@ export const LoginPage: React.FC = () => {
                 <>
                   <span>
                     Authenticate & Open{' '}
-                    {selectedRole === 'admin'
-                      ? 'Admin Dashboard'
-                      : selectedRole === 'owner'
+                    {selectedRole === 'owner'
                       ? 'Owner Dashboard'
                       : 'Customer Dashboard'}
                   </span>

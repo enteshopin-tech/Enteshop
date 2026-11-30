@@ -92,7 +92,8 @@ interface AppContextType {
     customName?: string,
     phoneOrEmail?: string,
     businessId?: string,
-    password?: string
+    password?: string,
+    securityCode?: string
   ) => boolean | 'pending' | void;
   logout: () => void;
   resetAllData: () => void;
@@ -680,7 +681,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     customName?: string,
     phoneOrEmail?: string,
     businessId?: string,
-    password?: string
+    password?: string,
+    securityCode?: string
   ): boolean | 'pending' | void => {
     if (role === 'owner') {
       const cleanDigits = (p?: string) => (p ? p.replace(/\D/g, '').slice(-10) : '');
@@ -770,16 +772,27 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     } else if (role === 'admin') {
       const email = (phoneOrEmail || '').toLowerCase().trim();
       const pass = password || '';
+      const secCode = (securityCode || '').trim();
 
-      // Validate admin credentials
-      if (email || pass) {
-        const isValidEmail = email === 'shopadmin@gmail.com' || email === 'admin@enteshop.in';
-        const isValidPassword = pass === 'shop@123';
+      const envCode = (import.meta as any).env?.VITE_ADMIN_SECURITY_CODE;
+      const validCodes = ['772901', 'ENTE-ADMIN-7729', '984620'];
+      if (envCode) validCodes.push(envCode.trim());
 
-        if (!isValidEmail || !isValidPassword) {
-          addToast('Invalid Admin Credentials', 'Incorrect email or password. Use shopadmin@gmail.com / shop@123', 'error');
-          return false;
-        }
+      const isValidEmail =
+        email === 'shopadmin@gmail.com' ||
+        email === 'admin@enteshop.in' ||
+        email === 'ctauhweb@gmail.com';
+      const isValidPassword = pass === 'shop@123' || pass === 'admin123';
+      const isValidCode = validCodes.includes(secCode);
+
+      if (!isValidEmail || !isValidPassword) {
+        addToast('Invalid Admin Credentials', 'Incorrect email or password. Use registered staff email.', 'error');
+        return false;
+      }
+
+      if (!isValidCode) {
+        addToast('Security Access Denied', 'Invalid Secured Admin Code. Access rejected.', 'error');
+        return false;
       }
 
       recordUserSession('admin', customName || 'Admin', '+91 98460 00000', email || 'shopadmin@gmail.com');

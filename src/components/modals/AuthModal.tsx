@@ -23,7 +23,7 @@ export const AuthModal: React.FC = () => {
   const { isAuthModalOpen, closeAuthModal, loginAs, addToast } = useApp();
   const navigate = useNavigate();
 
-  const [activeRole, setActiveRole] = useState<'customer' | 'owner' | 'admin'>('customer');
+  const [activeRole, setActiveRole] = useState<'customer' | 'owner'>('customer');
 
   // Customer form state (Username & Password)
   const [customerUsername, setCustomerUsername] = useState('');
@@ -36,11 +36,6 @@ export const AuthModal: React.FC = () => {
   const [sellerEmail, setSellerEmail] = useState('');
   const [sellerPassword, setSellerPassword] = useState('');
   const [showSellerPassword, setShowSellerPassword] = useState(false);
-
-  // Admin form state
-  const [adminEmail, setAdminEmail] = useState('');
-  const [adminPassword, setAdminPassword] = useState('');
-  const [showAdminPassword, setShowAdminPassword] = useState(false);
 
   // Body scroll lock & Escape keyboard navigation
   useEffect(() => {
@@ -116,25 +111,7 @@ export const AuthModal: React.FC = () => {
     }
   };
 
-  // -------------------------
-  // ADMIN FLOWS
-  // -------------------------
-  const handleAdminSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!adminEmail.trim()) {
-      addToast('Email Required', 'Please enter your admin email (shopadmin@gmail.com)', 'warning');
-      return;
-    }
-    if (!adminPassword) {
-      addToast('Password Required', 'Please enter your admin password.', 'warning');
-      return;
-    }
-    const result = loginAs('admin', 'Admin', adminEmail.trim(), undefined, adminPassword);
-    if (result === true) {
-      closeAuthModal();
-      navigate('/admin');
-    }
-  };
+
 
   return (
     <div
@@ -177,39 +154,34 @@ export const AuthModal: React.FC = () => {
 
           <div>
             <h2 className="text-lg font-extrabold text-slate-900 font-heading tracking-tight">
-              {activeRole === 'customer' && 'Welcome to EnteShop'}
-              {activeRole === 'owner' && 'Partner Seller Portal'}
-              {activeRole === 'admin' && 'Sign In to Admin Portal'}
+              {activeRole === 'customer' ? 'Welcome to EnteShop' : 'Partner Seller Portal'}
             </h2>
             <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
-              {activeRole === 'customer' &&
-                'Explore verified Kerala home kitchens, bakers & custom artisans.'}
-              {activeRole === 'owner' &&
-                'Manage your homemade menu, WhatsApp customer inquiries & orders.'}
-              {activeRole === 'admin' &&
-                'Verify home entrepreneur submissions, reviews & platform safety.'}
+              {activeRole === 'customer'
+                ? 'Explore verified Kerala home kitchens, bakers & custom artisans.'
+                : 'Manage your homemade menu, WhatsApp customer inquiries & orders.'}
             </p>
           </div>
         </div>
 
-        {/* 3-Role Segmented Selector */}
+        {/* 2-Role Segmented Selector (Customer & Business Seller) */}
         <div className="px-6 py-3 bg-slate-50/80 border-b border-slate-100">
-          <div className="grid grid-cols-3 gap-1.5 p-1 bg-slate-200/70 rounded-2xl border border-slate-200/50">
+          <div className="grid grid-cols-2 gap-1.5 p-1 bg-slate-200/70 rounded-2xl border border-slate-200/50">
             {/* Tab 1: Customer */}
             <button
               type="button"
-              onClick={() => {
-                setActiveRole('customer');
-              }}
-              className={`flex flex-col items-center justify-center py-2 px-1 rounded-xl text-xs font-bold transition-all cursor-pointer ${activeRole === 'customer'
+              onClick={() => setActiveRole('customer')}
+              className={`flex flex-col items-center justify-center py-2 px-1 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                activeRole === 'customer'
                   ? 'bg-white text-plum-950 shadow-sm border border-slate-200/70'
                   : 'text-slate-600 hover:text-slate-900 hover:bg-white/40'
-                }`}
+              }`}
             >
               <div className="flex items-center gap-1.5">
                 <ShoppingBag
-                  className={`w-3.5 h-3.5 ${activeRole === 'customer' ? 'text-plum-700' : 'text-slate-400'
-                    }`}
+                  className={`w-3.5 h-3.5 ${
+                    activeRole === 'customer' ? 'text-plum-700' : 'text-slate-400'
+                  }`}
                 />
                 <span>Customer</span>
               </div>
@@ -220,38 +192,21 @@ export const AuthModal: React.FC = () => {
             <button
               type="button"
               onClick={() => setActiveRole('owner')}
-              className={`flex flex-col items-center justify-center py-2 px-1 rounded-xl text-xs font-bold transition-all cursor-pointer ${activeRole === 'owner'
+              className={`flex flex-col items-center justify-center py-2 px-1 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                activeRole === 'owner'
                   ? 'bg-white text-plum-950 shadow-sm border border-slate-200/70'
                   : 'text-slate-600 hover:text-slate-900 hover:bg-white/40'
-                }`}
+              }`}
             >
               <div className="flex items-center gap-1.5">
                 <Store
-                  className={`w-3.5 h-3.5 ${activeRole === 'owner' ? 'text-amber-600' : 'text-slate-400'
-                    }`}
+                  className={`w-3.5 h-3.5 ${
+                    activeRole === 'owner' ? 'text-amber-600' : 'text-slate-400'
+                  }`}
                 />
                 <span>Business</span>
               </div>
               <span className="text-[10px] font-medium text-slate-400 mt-0.5">Home Seller</span>
-            </button>
-
-            {/* Tab 3: Admin */}
-            <button
-              type="button"
-              onClick={() => setActiveRole('admin')}
-              className={`flex flex-col items-center justify-center py-2 px-1 rounded-xl text-xs font-bold transition-all cursor-pointer ${activeRole === 'admin'
-                  ? 'bg-white text-plum-950 shadow-sm border border-slate-200/70'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-white/40'
-                }`}
-            >
-              <div className="flex items-center gap-1.5">
-                <ShieldCheck
-                  className={`w-3.5 h-3.5 ${activeRole === 'admin' ? 'text-plum-700' : 'text-slate-400'
-                    }`}
-                />
-                <span>Admin</span>
-              </div>
-              <span className="text-[10px] font-medium text-slate-400 mt-0.5">Console</span>
             </button>
           </div>
         </div>
@@ -497,82 +452,6 @@ export const AuthModal: React.FC = () => {
                     List Your Home Business →
                   </Link>
                 </p>
-              </div>
-            </div>
-          )}
-
-          {/* ========================================================
-              TAB 3: ADMIN
-              ======================================================== */}
-          {activeRole === 'admin' && (
-            <div className="space-y-4">
-              <form onSubmit={handleAdminSubmit} className="space-y-3.5">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                    Administrator Staff Email
-                  </label>
-                  <div className="relative">
-                    <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="email"
-                      required
-                      value={adminEmail}
-                      onChange={(e) => setAdminEmail(e.target.value)}
-                      placeholder="shopadmin@gmail.com"
-                      className="w-full pl-9 pr-3 py-2.5 text-xs sm:text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-plum-700/20 focus:border-plum-700 bg-white transition-all shadow-xs"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                    Security Access Key
-                  </label>
-                  <div className="relative">
-                    <KeyRound className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      type={showAdminPassword ? 'text' : 'password'}
-                      required
-                      value={adminPassword}
-                      onChange={(e) => setAdminPassword(e.target.value)}
-                      placeholder="Enter security key"
-                      className="w-full pl-9 pr-9 py-2.5 text-xs sm:text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-plum-700/20 focus:border-plum-700 bg-white transition-all shadow-xs"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowAdminPassword(!showAdminPassword)}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
-                    >
-                      {showAdminPassword ? (
-                        <EyeOff className="w-4 h-4" />
-                      ) : (
-                        <Eye className="w-4 h-4" />
-                      )}
-                    </button>
-                  </div>
-                </div>
-
-                <div className="flex justify-center pt-1">
-                  <button
-                    type="submit"
-                    className="w-full max-w-[320px] py-2.5 px-5 rounded-xl bg-gradient-to-r from-plum-700 to-plum-900 hover:from-plum-800 hover:to-plum-950 text-white font-semibold text-xs sm:text-[13px] transition-all flex items-center justify-center gap-2 shadow-xs hover:shadow-sm cursor-pointer active:scale-[0.99]"
-                  >
-                    <ShieldCheck className="w-4 h-4 text-white" />
-                    <span>Enter Admin Console</span>
-                    <ArrowRight className="w-4 h-4" />
-                  </button>
-                </div>
-              </form>
-
-              {/* Portal link */}
-              <div className="text-center pt-2">
-                <Link
-                  to="/admin/login"
-                  onClick={closeAuthModal}
-                  className="text-xs text-slate-500 hover:text-slate-800 font-semibold"
-                >
-                  Open Fullscreen Admin Login Portal →
-                </Link>
               </div>
             </div>
           )}

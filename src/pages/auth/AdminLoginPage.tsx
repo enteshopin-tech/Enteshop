@@ -9,6 +9,8 @@ export const AdminLoginPage: React.FC = () => {
 
   const [adminEmail, setAdminEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [securityCode, setSecurityCode] = useState('');
+  const [showCode, setShowCode] = useState(false);
   const [loading, setLoading] = useState(false);
 
   const handleBack = () => {
@@ -29,17 +31,12 @@ export const AdminLoginPage: React.FC = () => {
     e.preventDefault();
     setLoading(true);
     setTimeout(() => {
-      const result = loginAs('admin', 'Admin', adminEmail.trim(), undefined, password);
+      const result = loginAs('admin', 'Admin', adminEmail.trim(), undefined, password, securityCode.trim());
       setLoading(false);
       if (result === true) {
         navigate('/admin');
       }
     }, 350);
-  };
-
-  const handleFillDemo = () => {
-    setAdminEmail('shopadmin@gmail.com');
-    setPassword('shop@123');
   };
 
   return (
@@ -101,11 +98,8 @@ export const AdminLoginPage: React.FC = () => {
             <div>
               <div className="flex items-center justify-between mb-1.5">
                 <label className="block text-xs font-semibold text-slate-300">
-                  Security Access Key
+                  Account Password
                 </label>
-                <span className="text-[11px] text-amber-400 hover:underline cursor-pointer">
-                  Request 2FA Reset
-                </span>
               </div>
               <div className="relative">
                 <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -120,6 +114,35 @@ export const AdminLoginPage: React.FC = () => {
               </div>
             </div>
 
+            {/* Field 3: Secured Master Code */}
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="block text-xs font-semibold text-amber-300 flex items-center gap-1.5">
+                  <ShieldAlert className="w-3.5 h-3.5 text-amber-400" />
+                  <span>Secured Master Code (Gate Key)</span>
+                </label>
+                <span className="text-[10px] text-slate-400">Required</span>
+              </div>
+              <div className="relative">
+                <ShieldCheck className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type={showCode ? 'text' : 'password'}
+                  required
+                  value={securityCode}
+                  onChange={(e) => setSecurityCode(e.target.value)}
+                  placeholder="Enter Secured Code"
+                  className="w-full pl-9 pr-14 py-2.5 text-sm rounded-xl border border-amber-500/40 bg-slate-900/90 text-amber-300 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-400 font-mono tracking-wider"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowCode(!showCode)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200 cursor-pointer text-xs"
+                >
+                  {showCode ? 'Hide' : 'Show'}
+                </button>
+              </div>
+            </div>
+
             <button
               type="submit"
               disabled={loading}
@@ -130,24 +153,10 @@ export const AdminLoginPage: React.FC = () => {
             </button>
           </form>
 
-          {/* Quick Demo Helper */}
-          <div className="mt-5 pt-4 border-t border-slate-700/60 bg-slate-900/50 rounded-xl p-3 text-center">
-            <p className="text-[11px] text-slate-400 mb-2">
-              Evaluating platform administration?
-            </p>
-            <button
-              type="button"
-              onClick={handleFillDemo}
-              className="text-xs font-bold text-amber-400 bg-slate-800 border border-slate-700 px-3 py-1.5 rounded-lg hover:bg-slate-700 transition-colors cursor-pointer"
-            >
-              Fill Demo Admin Credentials
-            </button>
-          </div>
-
           <div className="mt-6 pt-5 border-t border-slate-700/60 text-center">
-            <p className="text-[11px] text-slate-500 flex items-center justify-center gap-1">
+            <p className="text-[11px] text-slate-400 flex items-center justify-center gap-1.5">
               <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-              <span>Encrypted Session • IP Address Logged</span>
+              <span>Restricted High-Security Zone • Multi-Factor Secured</span>
             </p>
           </div>
         </div>
