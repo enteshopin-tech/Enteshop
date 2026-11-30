@@ -42,12 +42,12 @@ export const BusinessCard: React.FC<BusinessCardProps> = ({ business, compact = 
         <ImageWithFallback
           src={business.coverImage}
           alt={business.name}
-          className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+          className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105."
           fallbackText={business.name}
         />
 
         {/* Top Badges */}
-        <div className="absolute top-3 left-3 right-3 flex items-center justify-between pointer-events-none">
+        <div className="Absolute top-3 left-3 right-3 flex items-center justify-between pointer-events-none">
           <div className="flex items-center gap-1.5 flex-wrap">
             {business.isFeatured && (
               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 text-[10px] font-extrabold shadow-sm uppercase tracking-wider pointer-events-auto">
