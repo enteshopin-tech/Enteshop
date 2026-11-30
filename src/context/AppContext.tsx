@@ -136,18 +136,30 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [savedBusinessIds, setSavedBusinessIds] = useState<string[]>(() => {
     try {
       const saved = localStorage.getItem('hb_saved_businesses');
-      return saved ? JSON.parse(saved) : ['b-1', 'b-2'];
+      if (saved) {
+        const parsed: string[] = JSON.parse(saved);
+        // Clean out legacy sample dummy mock IDs so user starts completely live
+        const cleaned = parsed.filter((id) => id !== 'b-1' && id !== 'b-2');
+        return cleaned;
+      }
+      return [];
     } catch {
-      return ['b-1', 'b-2'];
+      return [];
     }
   });
 
   const [savedProductIds, setSavedProductIds] = useState<string[]>(() => {
     try {
       const saved = localStorage.getItem('hb_saved_products');
-      return saved ? JSON.parse(saved) : ['p-101', 'p-201'];
+      if (saved) {
+        const parsed: string[] = JSON.parse(saved);
+        // Clean out legacy sample dummy mock IDs so user starts completely live
+        const cleaned = parsed.filter((id) => id !== 'p-101' && id !== 'p-201');
+        return cleaned;
+      }
+      return [];
     } catch {
-      return ['p-101', 'p-201'];
+      return [];
     }
   });
 
@@ -192,9 +204,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         );
         return cleaned;
       }
-      return MOCK_LEADS;
+      return [];
     } catch {
-      return MOCK_LEADS;
+      return [];
     }
   });
 
@@ -231,9 +243,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
         return cleaned;
       }
-      return MOCK_USERS;
+      return [MOCK_USERS[0]];
     } catch {
-      return MOCK_USERS;
+      return [MOCK_USERS[0]];
     }
   });
 
@@ -952,16 +964,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setBusinesses(MOCK_BUSINESSES);
     setProducts(MOCK_PRODUCTS);
     setReviews(MOCK_REVIEWS);
-    setLeads(MOCK_LEADS);
+    setLeads([]);
     setCategories(CATEGORIES);
-    setUsers(MOCK_USERS);
+    setUsers([MOCK_USERS[0]]);
+    setSavedBusinessIds([]);
+    setSavedProductIds([]);
     localStorage.removeItem('hb_businesses');
     localStorage.removeItem('hb_products');
     localStorage.removeItem('hb_reviews');
     localStorage.removeItem('hb_leads');
     localStorage.removeItem('hb_categories');
     localStorage.removeItem('hb_users');
-    addToast('Data Reset', 'Default mock platform records restored.', 'info');
+    localStorage.removeItem('hb_saved_businesses');
+    localStorage.removeItem('hb_saved_products');
+    addToast('Data Reset', 'Default live platform records restored.', 'info');
   };
 
   const openAuthModal = () => setIsAuthModalOpen(true);
