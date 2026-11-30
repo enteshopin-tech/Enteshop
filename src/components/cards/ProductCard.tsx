@@ -17,6 +17,9 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, business }) =
     openEnquiryModal,
     setSelectedProductDetail,
     businesses,
+    currentUser,
+    openAuthModal,
+    addToast,
   } = useApp();
 
   const saved = isProductSaved(product.id);
@@ -24,11 +27,21 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, business }) =
 
   const handleHeartClick = (e: React.MouseEvent) => {
     e.stopPropagation();
+    if (!currentUser) {
+      addToast('Sign In Required', 'Please sign in or create an account to save products.', 'info');
+      openAuthModal();
+      return;
+    }
     toggleSaveProduct(product.id);
   };
 
   const handleEnquire = (e: React.MouseEvent) => {
     e.stopPropagation();
+    if (!currentUser) {
+      addToast('Sign In Required', 'Please sign in or create an account to enquire about this product.', 'info');
+      openAuthModal();
+      return;
+    }
     if (parentBusiness) {
       openEnquiryModal(parentBusiness, product);
     }

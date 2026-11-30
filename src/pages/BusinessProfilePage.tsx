@@ -39,6 +39,7 @@ export const BusinessProfilePage: React.FC = () => {
     addToast,
     addLead,
     currentUser,
+    openAuthModal,
   } = useApp();
 
   const [activeTab, setActiveTab] = useState<'products' | 'about' | 'reviews' | 'location'>('products');
@@ -140,6 +141,11 @@ export const BusinessProfilePage: React.FC = () => {
 
   const handleSidebarEnquiry = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!currentUser) {
+      addToast('Sign In Required', 'Please sign in or create an account to send an inquiry to this seller.', 'info');
+      openAuthModal();
+      return;
+    }
     if (!sidebarName || !sidebarPhone || !sidebarReq) return;
 
     setSidebarSubmitting(true);
@@ -160,6 +166,11 @@ export const BusinessProfilePage: React.FC = () => {
   };
 
   const handleCall = () => {
+    if (!currentUser) {
+      addToast('Sign In Required', 'Please sign in or create an account to call this seller.', 'info');
+      openAuthModal();
+      return;
+    }
     window.location.href = `tel:${business.phone.replace(/\s+/g, '')}`;
   };
 
@@ -373,15 +384,21 @@ export const BusinessProfilePage: React.FC = () => {
 
           {/* Action CTAs in profile header */}
           <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
-            <a
-              href={buildWhatsAppLink(business.whatsapp, business.name)}
-              target="_blank"
-              rel="noreferrer"
-              className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs sm:text-sm transition-colors flex items-center gap-2 shadow-soft"
+            <button
+              onClick={() => {
+                if (!currentUser) {
+                  addToast('Sign In Required', 'Please sign in or create an account to contact this seller on WhatsApp.', 'info');
+                  openAuthModal();
+                  return;
+                }
+                const url = buildWhatsAppLink(business.whatsapp, business.name);
+                window.open(url, '_blank', 'noopener,noreferrer');
+              }}
+              className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs sm:text-sm transition-colors flex items-center gap-2 shadow-soft cursor-pointer"
             >
               <MessageCircle className="w-4 h-4 fill-current" />
               <span>Continue with WhatsApp</span>
-            </a>
+            </button>
 
             <button
               onClick={handleCall}
@@ -392,14 +409,28 @@ export const BusinessProfilePage: React.FC = () => {
             </button>
 
             <button
-              onClick={() => openEnquiryModal(business)}
+              onClick={() => {
+                if (!currentUser) {
+                  addToast('Sign In Required', 'Please sign in or create an account to submit an enquiry.', 'info');
+                  openAuthModal();
+                  return;
+                }
+                openEnquiryModal(business);
+              }}
               className="px-4 py-2.5 rounded-xl bg-plum-50 hover:bg-plum-100 border border-plum-200 text-plum-900 font-semibold text-xs sm:text-sm transition-colors cursor-pointer"
             >
               Send Enquiry
             </button>
 
             <button
-              onClick={() => toggleSaveBusiness(business.id)}
+              onClick={() => {
+                if (!currentUser) {
+                  addToast('Sign In Required', 'Please sign in or create an account to save businesses to your favorites.', 'info');
+                  openAuthModal();
+                  return;
+                }
+                toggleSaveBusiness(business.id);
+              }}
               aria-label={saved ? 'Remove from saved' : 'Save business'}
               className="p-2.5 rounded-xl border border-surface-border text-slate-700 hover:bg-surface-soft transition-colors cursor-pointer"
             >
@@ -579,7 +610,14 @@ export const BusinessProfilePage: React.FC = () => {
 
                   <div className="shrink-0">
                     <button
-                      onClick={() => openReviewModal(business)}
+                      onClick={() => {
+                        if (!currentUser) {
+                          addToast('Sign In Required', 'Please sign in or create an account to write a review.', 'info');
+                          openAuthModal();
+                          return;
+                        }
+                        openReviewModal(business);
+                      }}
                       className="px-4 py-2.5 rounded-xl bg-plum-700 hover:bg-plum-800 text-white font-semibold text-xs transition-colors shadow-soft cursor-pointer"
                     >
                       Write a Review
@@ -788,15 +826,22 @@ export const BusinessProfilePage: React.FC = () => {
                     <span>{sidebarSubmitting ? 'Sending...' : 'Send Direct Lead'}</span>
                   </button>
 
-                  <a
-                    href={buildWhatsAppLink(business.whatsapp, business.name)}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="w-full py-2 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs transition-colors flex items-center justify-center gap-1.5 shadow-soft"
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!currentUser) {
+                        addToast('Sign In Required', 'Please sign in or create an account to contact this seller on WhatsApp.', 'info');
+                        openAuthModal();
+                        return;
+                      }
+                      const url = buildWhatsAppLink(business.whatsapp, business.name);
+                      window.open(url, '_blank', 'noopener,noreferrer');
+                    }}
+                    className="w-full py-2 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs transition-colors flex items-center justify-center gap-1.5 shadow-soft cursor-pointer"
                   >
                     <MessageCircle className="w-3.5 h-3.5 fill-current" />
                     <span>Chat on WhatsApp</span>
-                  </a>
+                  </button>
                 </form>
               </div>
 

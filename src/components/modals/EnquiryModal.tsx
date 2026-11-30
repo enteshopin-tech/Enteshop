@@ -26,6 +26,13 @@ export const EnquiryModal: React.FC = () => {
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
+    if (currentUser) {
+      if (!customerName || customerName === 'Customer') setCustomerName(currentUser.name);
+      if (!customerMobile) setCustomerMobile(currentUser.phone);
+    }
+  }, [currentUser]);
+
+  useEffect(() => {
     if (!enquiryModalBusiness) return;
     const originalBodyOverflow = document.body.style.overflow;
     const originalHtmlOverflow = document.documentElement.style.overflow;

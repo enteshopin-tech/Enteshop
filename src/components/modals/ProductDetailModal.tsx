@@ -14,6 +14,8 @@ export const ProductDetailModal: React.FC = () => {
     isProductSaved,
     toggleSaveProduct,
     addToast,
+    currentUser,
+    openAuthModal,
   } = useApp();
 
   const [selectedVariantIndex, setSelectedVariantIndex] = useState(0);
@@ -46,6 +48,11 @@ export const ProductDetailModal: React.FC = () => {
 
   const handleWhatsApp = () => {
     if (!parentBusiness) return;
+    if (!currentUser) {
+      addToast('Sign In Required', 'Please sign in or create an account to contact this seller on WhatsApp.', 'info');
+      openAuthModal();
+      return;
+    }
     const variantName = product.variants ? product.variants[selectedVariantIndex].name : '';
     const itemDesc = variantName ? `${product.title} (${variantName})` : product.title;
     const url = buildWhatsAppLink(parentBusiness.whatsapp, parentBusiness.name, itemDesc);
@@ -54,6 +61,11 @@ export const ProductDetailModal: React.FC = () => {
 
   const handleRequestQuote = () => {
     if (!parentBusiness) return;
+    if (!currentUser) {
+      addToast('Sign In Required', 'Please sign in or create an account to request a quote.', 'info');
+      openAuthModal();
+      return;
+    }
     setSelectedProductDetail(null);
     openEnquiryModal(parentBusiness, product);
   };
@@ -91,7 +103,14 @@ export const ProductDetailModal: React.FC = () => {
           </button>
           <div className="absolute top-3 right-3 flex items-center gap-2">
             <button
-              onClick={() => toggleSaveProduct(product.id)}
+              onClick={() => {
+                if (!currentUser) {
+                  addToast('Sign In Required', 'Please sign in or create an account to save products.', 'info');
+                  openAuthModal();
+                  return;
+                }
+                toggleSaveProduct(product.id);
+              }}
               aria-label={saved ? 'Remove from saved' : 'Save product'}
               className="w-9 h-9 rounded-full bg-white/90 hover:bg-white text-slate-700 backdrop-blur-sm flex items-center justify-center transition-transform active:scale-90 shadow-sm cursor-pointer"
             >

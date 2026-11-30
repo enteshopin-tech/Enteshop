@@ -396,6 +396,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const toggleSaveBusiness = (id: string) => {
+    if (!currentUser) {
+      addToast('Sign In Required', 'Please sign in or create an account to save businesses to your favorites.', 'info');
+      setIsAuthModalOpen(true);
+      return;
+    }
     setSavedBusinessIds((prev) => {
       const exists = prev.includes(id);
       const next = exists ? prev.filter((item) => item !== id) : [...prev, id];
@@ -409,6 +414,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const toggleSaveProduct = (id: string) => {
+    if (!currentUser) {
+      addToast('Sign In Required', 'Please sign in or create an account to save products to your favorites.', 'info');
+      setIsAuthModalOpen(true);
+      return;
+    }
     setSavedProductIds((prev) => {
       const exists = prev.includes(id);
       const next = exists ? prev.filter((item) => item !== id) : [...prev, id];
@@ -958,6 +968,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const closeAuthModal = () => setIsAuthModalOpen(false);
 
   const openEnquiryModal = (b: Business, p?: Product) => {
+    if (!currentUser) {
+      addToast('Sign In Required', 'Please sign in or create an account to send an enquiry.', 'info');
+      setIsAuthModalOpen(true);
+      return;
+    }
     setEnquiryModalBusiness(b);
     setEnquiryModalProduct(p || null);
   };
@@ -968,6 +983,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const openReviewModal = (b: Business) => {
+    if (!currentUser) {
+      addToast('Sign In Required', 'Please sign in or create an account to write a review.', 'info');
+      setIsAuthModalOpen(true);
+      return;
+    }
     setReviewModalBusiness(b);
   };
 

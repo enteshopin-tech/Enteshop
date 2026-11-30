@@ -13,18 +13,35 @@ interface BusinessCardProps {
 }
 
 export const BusinessCard: React.FC<BusinessCardProps> = ({ business, compact = false }) => {
-  const { isBusinessSaved, toggleSaveBusiness, openEnquiryModal } = useApp();
+  const {
+    isBusinessSaved,
+    toggleSaveBusiness,
+    openEnquiryModal,
+    currentUser,
+    openAuthModal,
+    addToast,
+  } = useApp();
   const saved = isBusinessSaved(business.id);
 
   const handleHeartClick = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
+    if (!currentUser) {
+      addToast('Sign In Required', 'Please sign in or create an account to save businesses to your favorites.', 'info');
+      openAuthModal();
+      return;
+    }
     toggleSaveBusiness(business.id);
   };
 
   const handleWhatsAppClick = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
+    if (!currentUser) {
+      addToast('Sign In Required', 'Please sign in or create an account to contact this seller on WhatsApp.', 'info');
+      openAuthModal();
+      return;
+    }
     const url = buildWhatsAppLink(business.whatsapp, business.name);
     window.open(url, '_blank', 'noopener,noreferrer');
   };
@@ -32,6 +49,11 @@ export const BusinessCard: React.FC<BusinessCardProps> = ({ business, compact = 
   const handleQuickEnquiry = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
+    if (!currentUser) {
+      addToast('Sign In Required', 'Please sign in or create an account to submit an enquiry.', 'info');
+      openAuthModal();
+      return;
+    }
     openEnquiryModal(business);
   };
 
