@@ -18,6 +18,12 @@ import {
   MOCK_REVIEWS,
   MOCK_USERS,
 } from '../data/mockData';
+import {
+  registerFirebaseCustomer,
+  loginFirebaseUser,
+  registerFirebaseBusinessOwner,
+  logoutFirebaseUser,
+} from '../services/firebase';
 
 export interface UserProfile {
   id: string;
@@ -93,7 +99,8 @@ interface AppContextType {
     phoneOrEmail?: string,
     businessId?: string,
     password?: string,
-    securityCode?: string
+    securityCode?: string,
+    emailOverride?: string
   ) => boolean | 'pending' | void;
   logout: () => void;
   resetAllData: () => void;
@@ -430,6 +437,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       registeredAt: new Date().toISOString().split('T')[0],
     };
     setBusinesses((prev) => [newBiz, ...prev]);
+
+    // Automatically sync business applicant to Firebase Auth and Firestore
+    registerFirebaseBusinessOwner({
+      ownerName: data.ownerName,
+      email: data.email || `${data.ownerName.toLowerCase().replace(/[^a-z0-9]/g, '')}@enteshop.in`,
+      password: data.password || 'Seller@123',
+      phone: data.phone,
+      businessId: newId,
+      businessName: data.name,
+      locality: data.locality,
+    }).catch((e) => console.warn('Firebase business owner auto-sync:', e));
+
     addToast('Registration Submitted!', 'Your business profile has been submitted for verification.', 'success');
     return newId;
   };
@@ -611,6 +630,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       status: 'Active',
     };
     setUsers((prev) => [newUser, ...prev]);
+
+    // Automatically sync new user to Firebase Auth and Firestore
+    registerFirebaseCustomer({
+      name: userData.name,
+      email: userData.email || `${userData.name.toLowerCase().replace(/[^a-z0-9]/g, '')}@enteshop.in`,
+      phone: userData.phone,
+      locality: userData.locality,
+    }).catch((e) => console.warn('Firebase addUser auto-sync:', e));
   };
 
   const updateUserStatus = (id: string, status: 'Active' | 'Suspended') => {
@@ -682,7 +709,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     phoneOrEmail?: string,
     businessId?: string,
     password?: string,
-    securityCode?: string
+    securityCode?: string,
+    emailOverride?: string
   ): boolean | 'pending' | void => {
     if (role === 'owner') {
       const cleanDigits = (p?: string) => (p ? p.replace(/\D/g, '').slice(-10) : '');
@@ -724,6 +752,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           addToast('Incorrect Password', 'The password entered does not match your seller account.', 'error');
           return false;
         }
+      }
+
+      // Automatically sync seller authentication with Firebase
+      if (matchedBiz.email) {
+        loginFirebaseUser({
+          email: matchedBiz.email,
+          password: password || matchedBiz.password || 'Seller@123',
+        }).catch((e) => console.warn('Firebase owner login auto-sync:', e));
       }
 
       // If business exists but is still Pending admin approval, do NOT grant active owner role!
@@ -844,20 +880,45 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         ? (cleanDigits.length === 10 ? `+91 ${cleanDigits}` : cleanInput)
         : (matchedUser?.phone || matchedBiz?.phone || '');
 
-      const custEmail = isEmail
+      const baseEmail = isEmail
         ? cleanInput
         : (matchedUser?.email || matchedBiz?.email || (cleanDigits ? `user.${cleanDigits.slice(-4)}@enteshop.in` : `${custName.toLowerCase().replace(/[^a-z0-9]/g, '')}@enteshop.in`));
 
-      recordUserSession('customer', custName, custPhone, custEmail, businessId);
+      const finalEmail = (emailOverride && emailOverride.includes('@'))
+        ? emailOverride.trim().toLowerCase()
+        : baseEmail;
+
+      recordUserSession('customer', custName, custPhone, finalEmail, businessId);
 
       setCurrentUser({
         id: matchedUser?.id || `u-customer-${Date.now()}`,
         name: custName,
         phone: custPhone,
-        email: custEmail,
+        email: finalEmail,
         role: 'customer',
         businessId: businessId,
       });
+
+      // Automatically register or log in against Firebase Auth & Cloud Firestore
+      const userEmailForFirebase = finalEmail.includes('@')
+        ? finalEmail
+        : `${(custName || 'user').toLowerCase().replace(/[^a-z0-9]/g, '')}@enteshop.in`;
+
+      registerFirebaseCustomer({
+        name: custName,
+        email: userEmailForFirebase,
+        phone: custPhone,
+        password: password || 'Customer@123',
+      }).then((res) => {
+        const newUid = res.user?.id;
+        if (res.success && newUid) {
+          setCurrentUser((prev) => (prev ? { ...prev, id: newUid } : prev));
+          setUsers((prev) =>
+            prev.map((u) => (u.id === matchedUser?.id || u.email === finalEmail ? { ...u, id: newUid } : u))
+          );
+        }
+      }).catch((e) => console.warn('Firebase customer auto-sync:', e));
+
       addToast(
         businessId ? 'Application Submitted' : 'Signed In Successfully',
         businessId
@@ -873,6 +934,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const logout = () => {
     setCurrentUser(null);
     localStorage.removeItem('hb_current_user');
+    logoutFirebaseUser();
     addToast('Logged Out', 'You are now browsing as a guest.', 'info');
   };
 

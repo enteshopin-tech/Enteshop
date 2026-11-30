@@ -52,8 +52,16 @@ export const RegisterPage: React.FC = () => {
       return;
     }
 
-    // Create Customer Account directly
-    loginAs('customer', customerName, customerPhone.startsWith('+91') ? customerPhone : `+91 ${customerPhone}`);
+    // Create Customer Account directly and auto-sync with Firebase
+    loginAs(
+      'customer',
+      customerName.trim(),
+      customerPhone.startsWith('+91') ? customerPhone : `+91 ${customerPhone}`,
+      undefined,
+      undefined,
+      undefined,
+      customerEmail.trim()
+    );
     addToast(
       'Account Created Successfully!',
       `Welcome to EnteShop, ${customerName}! Start discovering home specialties.`,
