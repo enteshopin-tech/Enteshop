@@ -1,7 +1,7 @@
-import React, { useState, useEffect } from 'react';
+  import React, { useState, useEffect } from 'react';
 import { X, MessageCircle, Send, Calendar, User, Phone, Package, FileText } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
-import { buildWhatsAppLink } from '../../utils/filterLogic';
+import { buildWhatsAppLink, sanitizeMobileInput, validateIndianMobile } from '../../utils/filterLogic';
 import { ImageWithFallback } from '../common/ImageWithFallback';
 
 export const EnquiryModal: React.FC = () => {
@@ -11,10 +11,12 @@ export const EnquiryModal: React.FC = () => {
     closeEnquiryModal,
     addLead,
     currentUser,
+    addToast,
   } = useApp();
 
   const [customerName, setCustomerName] = useState(currentUser?.name || '');
   const [customerMobile, setCustomerMobile] = useState(currentUser?.phone || '');
+  const [mobileError, setMobileError] = useState('');
   const [requirement, setRequirement] = useState(
     enquiryModalProduct
       ? `I would like to enquire about ${enquiryModalProduct.title} (${enquiryModalProduct.priceDisplay || `₹${enquiryModalProduct.price}`}). Please let me know the availability.`
@@ -86,13 +88,21 @@ export const EnquiryModal: React.FC = () => {
     e.preventDefault();
     if (!customerName || !customerMobile || !requirement) return;
 
+    const phoneCheck = validateIndianMobile(customerMobile);
+    if (!phoneCheck.isValid) {
+      setMobileError(phoneCheck.error || 'Enter a valid 10-digit Indian mobile number.');
+      addToast('Invalid Mobile Number', phoneCheck.error || 'Please enter a valid 10-digit Indian mobile number.', 'warning');
+      return;
+    }
+    setMobileError('');
+
     setSubmitting(true);
     setTimeout(() => {
       addLead({
         businessId: enquiryModalBusiness.id,
         businessName: enquiryModalBusiness.name,
         customerName,
-        customerMobile,
+        customerMobile: phoneCheck.formattedPhone,
         requirement,
         productId: enquiryModalProduct?.id,
         productTitle: enquiryModalProduct?.title,
@@ -193,12 +203,29 @@ export const EnquiryModal: React.FC = () => {
               <input
                 type="tel"
                 required
+                maxLength={16}
                 value={customerMobile}
-                onChange={(e) => setCustomerMobile(e.target.value)}
+                onChange={(e) => {
+                  setCustomerMobile(sanitizeMobileInput(e.target.value));
+                  if (mobileError) setMobileError('');
+                }}
+                onBlur={() => {
+                  if (customerMobile.trim()) {
+                    const check = validateIndianMobile(customerMobile);
+                    setMobileError(check.isValid ? '' : (check.error || ''));
+                  }
+                }}
                 placeholder="+91 94470 XXXXX"
-                className="w-full pl-9 pr-3 py-2 text-sm rounded-xl border border-surface-border focus:outline-none focus:ring-2 focus:ring-plum-700 focus:border-transparent"
+                className={`w-full pl-9 pr-3 py-2 text-sm rounded-xl border focus:outline-none focus:ring-2 focus:border-transparent ${
+                  mobileError
+                    ? 'border-red-400 focus:ring-red-400'
+                    : 'border-surface-border focus:ring-plum-700'
+                }`}
               />
             </div>
+            {mobileError && (
+              <p className="text-[11px] text-red-600 mt-1">{mobileError}</p>
+            )}
           </div>
 
           <div>

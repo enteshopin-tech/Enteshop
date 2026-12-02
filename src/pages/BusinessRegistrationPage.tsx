@@ -29,6 +29,7 @@ import { useApp } from '../context/AppContext';
 import { Category, CategoryId, KeralaLocality } from '../types';
 import { KERALA_LOCALITIES } from '../data/mockData';
 import { getCategoryIconComponent } from '../components/common/CategoryDropdown';
+import { sanitizeMobileInput, validateIndianMobile } from '../utils/filterLogic';
 
 export interface LocalityOption {
   name: string;
@@ -202,7 +203,7 @@ export const DEFAULT_GALLERY_SAMPLES = [
 ];
 
 export const BusinessRegistrationPage: React.FC = () => {
-  const { categories, addBusiness, addProduct, loginAs } = useApp();
+  const { categories, addBusiness, addProduct, loginAs, addToast } = useApp();
   const navigate = useNavigate();
 
   const [step, setStep] = useState(1);
@@ -377,6 +378,8 @@ export const BusinessRegistrationPage: React.FC = () => {
   const [address, setAddress] = useState('');
   const [phone, setPhone] = useState('+91 ');
   const [whatsapp, setWhatsapp] = useState('');
+  const [phoneError, setPhoneError] = useState('');
+  const [whatsappError, setWhatsappError] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -484,8 +487,25 @@ export const BusinessRegistrationPage: React.FC = () => {
   const handleNext = (e: React.FormEvent) => {
     e.preventDefault();
 
-    // Step 2 Validation: Check email, password, and confirmation
+    // Step 2 Validation: Check phone, WhatsApp, email, password, and confirmation
     if (step === 2) {
+      const phoneCheck = validateIndianMobile(phone);
+      const whatsappCheck = validateIndianMobile(whatsapp);
+
+      if (!phoneCheck.isValid) {
+        setPhoneError(phoneCheck.error || 'Enter a valid 10-digit Indian mobile number.');
+        addToast('Invalid Phone Number', phoneCheck.error || 'Please enter a valid 10-digit Indian mobile number.', 'warning');
+        return;
+      }
+      setPhoneError('');
+
+      if (!whatsappCheck.isValid) {
+        setWhatsappError(whatsappCheck.error || 'Enter a valid 10-digit WhatsApp mobile number.');
+        addToast('Invalid WhatsApp Number', whatsappCheck.error || 'Please enter a valid 10-digit WhatsApp mobile number.', 'warning');
+        return;
+      }
+      setWhatsappError('');
+
       if (!email.trim() || !email.includes('@')) {
         setAuthError('Please enter a valid email address for your seller account.');
         return;
@@ -520,6 +540,13 @@ export const BusinessRegistrationPage: React.FC = () => {
         galleryImage4 || catSamples[3],
       ];
 
+      const phoneCheck = validateIndianMobile(phone);
+      const whatsappCheck = validateIndianMobile(whatsapp);
+      const normalizedPhone = phoneCheck.isValid ? phoneCheck.formattedPhone : phone.trim();
+      const normalizedWhatsapp = whatsappCheck.isValid
+        ? whatsappCheck.whatsappDigits
+        : whatsapp.replace(/\D/g, '') || '919447128910';
+
       const newId = addBusiness({
         name,
         ownerName,
@@ -535,8 +562,8 @@ export const BusinessRegistrationPage: React.FC = () => {
         district,
         address,
         distanceKm: 1.5,
-        phone,
-        whatsapp: whatsapp.replace(/\D/g, '') || '919447128910',
+        phone: normalizedPhone,
+        whatsapp: normalizedWhatsapp,
         workingHours,
         isOpenNow: true,
         isVerified: true,
@@ -1407,11 +1434,29 @@ export const BusinessRegistrationPage: React.FC = () => {
                     <input
                       type="tel"
                       required
+                      maxLength={16}
                       value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
+                      onChange={(e) => {
+                        const clean = sanitizeMobileInput(e.target.value);
+                        setPhone(clean);
+                        if (phoneError) setPhoneError('');
+                      }}
+                      onBlur={() => {
+                        if (phone.trim() && phone.trim() !== '+91') {
+                          const check = validateIndianMobile(phone);
+                          setPhoneError(check.isValid ? '' : (check.error || ''));
+                        }
+                      }}
                       placeholder="+91 94471 28910"
-                      className="w-full px-3 py-2 text-sm rounded-xl border border-surface-border focus:outline-none focus:ring-2 focus:ring-plum-700"
+                      className={`w-full px-3 py-2 text-sm rounded-xl border focus:outline-none focus:ring-2 ${
+                        phoneError
+                          ? 'border-red-400 focus:ring-red-400'
+                          : 'border-surface-border focus:ring-plum-700'
+                      }`}
                     />
+                    {phoneError && (
+                      <p className="text-[11px] text-red-600 mt-1">{phoneError}</p>
+                    )}
                   </div>
 
                   <div>
@@ -1421,11 +1466,29 @@ export const BusinessRegistrationPage: React.FC = () => {
                     <input
                       type="tel"
                       required
+                      maxLength={16}
                       value={whatsapp}
-                      onChange={(e) => setWhatsapp(e.target.value)}
+                      onChange={(e) => {
+                        const clean = sanitizeMobileInput(e.target.value);
+                        setWhatsapp(clean);
+                        if (whatsappError) setWhatsappError('');
+                      }}
+                      onBlur={() => {
+                        if (whatsapp.trim()) {
+                          const check = validateIndianMobile(whatsapp);
+                          setWhatsappError(check.isValid ? '' : (check.error || ''));
+                        }
+                      }}
                       placeholder="919447128910"
-                      className="w-full px-3 py-2 text-sm rounded-xl border border-surface-border focus:outline-none focus:ring-2 focus:ring-plum-700"
+                      className={`w-full px-3 py-2 text-sm rounded-xl border focus:outline-none focus:ring-2 ${
+                        whatsappError
+                          ? 'border-red-400 focus:ring-red-400'
+                          : 'border-surface-border focus:ring-plum-700'
+                      }`}
                     />
+                    {whatsappError && (
+                      <p className="text-[11px] text-red-600 mt-1">{whatsappError}</p>
+                    )}
                   </div>
                 </div>
 

@@ -18,6 +18,7 @@ import {
   User,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { sanitizeMobileInput, validateIndianMobile } from '../../utils/filterLogic';
 
 export const AuthModal: React.FC = () => {
   const { isAuthModalOpen, closeAuthModal, loginAs, addToast } = useApp();
@@ -31,6 +32,7 @@ export const AuthModal: React.FC = () => {
   const [showCustomerPassword, setShowCustomerPassword] = useState(false);
   const [isCustomerSignUp, setIsCustomerSignUp] = useState(false);
   const [customerPhone, setCustomerPhone] = useState('');
+  const [customerPhoneError, setCustomerPhoneError] = useState('');
 
   // Seller form state
   const [sellerEmail, setSellerEmail] = useState('');
@@ -77,8 +79,17 @@ export const AuthModal: React.FC = () => {
     }
 
     if (isCustomerSignUp) {
-      const cleanPhone = customerPhone.replace(/\D/g, '');
-      const phoneFormatted = cleanPhone ? (cleanPhone.length === 10 ? `+91 ${cleanPhone}` : customerPhone.trim()) : undefined;
+      let phoneFormatted: string | undefined;
+      if (customerPhone.trim()) {
+        const phoneCheck = validateIndianMobile(customerPhone);
+        if (!phoneCheck.isValid) {
+          setCustomerPhoneError(phoneCheck.error || 'Enter a valid 10-digit Indian mobile number.');
+          addToast('Invalid Mobile Number', phoneCheck.error || 'Please enter a valid 10-digit Indian mobile number.', 'warning');
+          return;
+        }
+        phoneFormatted = phoneCheck.formattedPhone;
+      }
+      setCustomerPhoneError('');
       loginAs('customer', cleanUsername, phoneFormatted, undefined, customerPassword);
       addToast('Account Created Successfully', `Welcome to EnteShop, ${cleanUsername}!`, 'success');
     } else {
@@ -279,12 +290,29 @@ export const AuthModal: React.FC = () => {
                       <Phone className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                       <input
                         type="tel"
+                        maxLength={16}
                         value={customerPhone}
-                        onChange={(e) => setCustomerPhone(e.target.value)}
+                        onChange={(e) => {
+                          setCustomerPhone(sanitizeMobileInput(e.target.value));
+                          if (customerPhoneError) setCustomerPhoneError('');
+                        }}
+                        onBlur={() => {
+                          if (customerPhone.trim()) {
+                            const check = validateIndianMobile(customerPhone);
+                            setCustomerPhoneError(check.isValid ? '' : (check.error || ''));
+                          }
+                        }}
                         placeholder="e.g. 98471 20990"
-                        className="w-full pl-9 pr-3 py-2.5 text-xs sm:text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-plum-700/20 focus:border-plum-700 bg-white transition-all shadow-xs"
+                        className={`w-full pl-9 pr-3 py-2.5 text-xs sm:text-sm rounded-xl border focus:outline-none focus:ring-2 bg-white transition-all shadow-xs ${
+                          customerPhoneError
+                            ? 'border-red-400 focus:ring-red-400/30 focus:border-red-500'
+                            : 'border-slate-200 focus:ring-plum-700/20 focus:border-plum-700'
+                        }`}
                       />
                     </div>
+                    {customerPhoneError && (
+                      <p className="text-[11px] text-red-600 mt-1">{customerPhoneError}</p>
+                    )}
                   </div>
                 )}
 

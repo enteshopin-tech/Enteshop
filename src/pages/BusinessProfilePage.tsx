@@ -23,7 +23,7 @@ import { useApp } from '../context/AppContext';
 import { RatingStars } from '../components/common/RatingStars';
 import { ProductCard } from '../components/cards/ProductCard';
 import { ImageWithFallback } from '../components/common/ImageWithFallback';
-import { buildWhatsAppLink } from '../utils/filterLogic';
+import { buildWhatsAppLink, sanitizeMobileInput, validateIndianMobile } from '../utils/filterLogic';
 
 export const BusinessProfilePage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -49,6 +49,7 @@ export const BusinessProfilePage: React.FC = () => {
   // Quick sidebar enquiry form state
   const [sidebarName, setSidebarName] = useState(currentUser?.name || '');
   const [sidebarPhone, setSidebarPhone] = useState(currentUser?.phone || '');
+  const [sidebarPhoneError, setSidebarPhoneError] = useState('');
   const [sidebarReq, setSidebarReq] = useState('');
   const [sidebarQty, setSidebarQty] = useState('');
   const [sidebarDate, setSidebarDate] = useState('');
@@ -148,13 +149,21 @@ export const BusinessProfilePage: React.FC = () => {
     }
     if (!sidebarName || !sidebarPhone || !sidebarReq) return;
 
+    const phoneCheck = validateIndianMobile(sidebarPhone);
+    if (!phoneCheck.isValid) {
+      setSidebarPhoneError(phoneCheck.error || 'Enter a valid 10-digit Indian mobile number.');
+      addToast('Invalid Mobile Number', phoneCheck.error || 'Please enter a valid 10-digit Indian mobile number.', 'warning');
+      return;
+    }
+    setSidebarPhoneError('');
+
     setSidebarSubmitting(true);
     setTimeout(() => {
       addLead({
         businessId: business.id,
         businessName: business.name,
         customerName: sidebarName,
-        customerMobile: sidebarPhone,
+        customerMobile: phoneCheck.formattedPhone,
         requirement: sidebarReq,
         quantity: sidebarQty || undefined,
         preferredDate: sidebarDate || undefined,
@@ -770,11 +779,28 @@ export const BusinessProfilePage: React.FC = () => {
                     <input
                       type="tel"
                       required
+                      maxLength={16}
                       value={sidebarPhone}
-                      onChange={(e) => setSidebarPhone(e.target.value)}
+                      onChange={(e) => {
+                        setSidebarPhone(sanitizeMobileInput(e.target.value));
+                        if (sidebarPhoneError) setSidebarPhoneError('');
+                      }}
+                      onBlur={() => {
+                        if (sidebarPhone.trim()) {
+                          const check = validateIndianMobile(sidebarPhone);
+                          setSidebarPhoneError(check.isValid ? '' : (check.error || ''));
+                        }
+                      }}
                       placeholder="+91 94470 XXXXX"
-                      className="w-full px-3 py-2 text-xs rounded-xl border border-surface-border focus:outline-none focus:ring-2 focus:ring-plum-700"
+                      className={`w-full px-3 py-2 text-xs rounded-xl border focus:outline-none focus:ring-2 ${
+                        sidebarPhoneError
+                          ? 'border-red-400 focus:ring-red-400'
+                          : 'border-surface-border focus:ring-plum-700'
+                      }`}
                     />
+                    {sidebarPhoneError && (
+                      <p className="text-[11px] text-red-600 mt-1">{sidebarPhoneError}</p>
+                    )}
                   </div>
 
                   <div>

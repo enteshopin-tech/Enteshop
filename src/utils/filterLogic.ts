@@ -145,6 +145,93 @@ export function calculateLeadStats(leads: Lead[]) {
   };
 }
 
+export interface MobileValidationResult {
+  isValid: boolean;
+  digits10: string;
+  formattedPhone: string;
+  whatsappDigits: string;
+  error?: string;
+}
+
+/**
+ * Strips characters other than digits, +, spaces, hyphens, and parentheses.
+ */
+export function sanitizeMobileInput(value: string): string {
+  return value.replace(/[^\d+\-\s()]/g, '');
+}
+
+/**
+ * Validates Indian mobile numbers in 10-digit (e.g. 9847120990),
+ * +91/91-prefixed (e.g. +91 98471 20990, 919847120990),
+ * or leading-0 (e.g. 09847120990) formats.
+ */
+export function validateIndianMobile(rawValue: string): MobileValidationResult {
+  const trimmed = (rawValue || '').trim();
+  if (!trimmed) {
+    return {
+      isValid: false,
+      digits10: '',
+      formattedPhone: '',
+      whatsappDigits: '',
+      error: 'Mobile number is required.',
+    };
+  }
+
+  if (/[^\d+\-\s()]/.test(trimmed)) {
+    return {
+      isValid: false,
+      digits10: '',
+      formattedPhone: '',
+      whatsappDigits: '',
+      error: 'Mobile number can only contain digits, +, spaces, or hyphens.',
+    };
+  }
+
+  const digits = trimmed.replace(/\D/g, '');
+  let digits10 = '';
+
+  if (digits.length === 10) {
+    digits10 = digits;
+  } else if (digits.length === 11 && digits.startsWith('0')) {
+    digits10 = digits.slice(1);
+  } else if (digits.length === 12 && digits.startsWith('91')) {
+    digits10 = digits.slice(2);
+  } else if (digits.length < 10) {
+    return {
+      isValid: false,
+      digits10: '',
+      formattedPhone: '',
+      whatsappDigits: '',
+      error: 'Enter a valid 10-digit Indian mobile number.',
+    };
+  } else {
+    return {
+      isValid: false,
+      digits10: '',
+      formattedPhone: '',
+      whatsappDigits: '',
+      error: 'Mobile number must be 10 digits (or +91 followed by 10 digits).',
+    };
+  }
+
+  if (!/^[6-9]\d{9}$/.test(digits10)) {
+    return {
+      isValid: false,
+      digits10: '',
+      formattedPhone: '',
+      whatsappDigits: '',
+      error: 'Indian mobile numbers must start with 6, 7, 8, or 9.',
+    };
+  }
+
+  return {
+    isValid: true,
+    digits10,
+    formattedPhone: `+91 ${digits10.slice(0, 5)} ${digits10.slice(5)}`,
+    whatsappDigits: `91${digits10}`,
+  };
+}
+
 export function buildWhatsAppLink(whatsappNumber: string, businessName: string, productTitle?: string): string {
   const cleanNumber = whatsappNumber.replace(/\D/g, '');
   let message = `Hello ${businessName}, I found your business on EnteShop platform.`;

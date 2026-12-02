@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { filterBusinesses, formatIndianRupees, calculateLeadStats, buildWhatsAppLink } from './filterLogic.ts';
+import { filterBusinesses, formatIndianRupees, calculateLeadStats, buildWhatsAppLink, validateIndianMobile, sanitizeMobileInput } from './filterLogic.ts';
 import type { Business, Lead } from '../types/index.ts';
 
 const sampleBusinesses: Business[] = [
@@ -203,4 +203,30 @@ test('buildWhatsAppLink generates encoded WhatsApp URL', () => {
   const url = buildWhatsAppLink('+91 94471 28910', "Zahra's Kitchen", 'Mutton Dum Biryani');
   assert.ok(url.startsWith('https://wa.me/919447128910?text='));
   assert.ok(url.includes('Mutton%20Dum%20Biryani'));
+});
+
+test('validateIndianMobile accepts valid 10-digit, +91, 91, and 0-prefixed numbers', () => {
+  const res10 = validateIndianMobile('9447128910');
+  assert.equal(res10.isValid, true);
+  assert.equal(res10.digits10, '9447128910');
+  assert.equal(res10.formattedPhone, '+91 94471 28910');
+  assert.equal(res10.whatsappDigits, '919447128910');
+
+  const res91 = validateIndianMobile('+91 98471 20990');
+  assert.equal(res91.isValid, true);
+  assert.equal(res91.whatsappDigits, '919847120990');
+
+  const res0 = validateIndianMobile('07567346738');
+  assert.equal(res0.isValid, true);
+  assert.equal(res0.digits10, '7567346738');
+});
+
+test('validateIndianMobile rejects invalid lengths, prefixes, and non-numeric characters', () => {
+  assert.equal(validateIndianMobile('').isValid, false);
+  assert.equal(validateIndianMobile('98471').isValid, false);
+  assert.equal(validateIndianMobile('+91 67564875637656').isValid, false);
+  assert.equal(validateIndianMobile('7567346738658763').isValid, false);
+  assert.equal(validateIndianMobile('5447128910').isValid, false);
+  assert.equal(validateIndianMobile('94471abc10').isValid, false);
+  assert.equal(sanitizeMobileInput('+91 944abc71-28910'), '+91 94471-28910');
 });

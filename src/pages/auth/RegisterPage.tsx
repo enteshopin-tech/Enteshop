@@ -15,6 +15,7 @@ import {
   MapPin,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { sanitizeMobileInput, validateIndianMobile } from '../../utils/filterLogic';
 
 export const RegisterPage: React.FC = () => {
   const { loginAs, addToast, currentUser } = useApp();
@@ -33,6 +34,7 @@ export const RegisterPage: React.FC = () => {
   // Customer registration state
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
+  const [phoneError, setPhoneError] = useState('');
   const [customerEmail, setCustomerEmail] = useState('');
   const [customerCity, setCustomerCity] = useState('Kozhikode');
 
@@ -52,11 +54,19 @@ export const RegisterPage: React.FC = () => {
       return;
     }
 
+    const phoneCheck = validateIndianMobile(customerPhone);
+    if (!phoneCheck.isValid) {
+      setPhoneError(phoneCheck.error || 'Enter a valid 10-digit Indian mobile number.');
+      addToast('Invalid Mobile Number', phoneCheck.error || 'Please enter a valid 10-digit Indian mobile number.', 'warning');
+      return;
+    }
+    setPhoneError('');
+
     // Create Customer Account directly and auto-sync with Firebase
     loginAs(
       'customer',
       customerName.trim(),
-      customerPhone.startsWith('+91') ? customerPhone : `+91 ${customerPhone}`,
+      phoneCheck.formattedPhone,
       undefined,
       undefined,
       undefined,
@@ -214,12 +224,29 @@ export const RegisterPage: React.FC = () => {
                       <input
                         type="tel"
                         required
+                        maxLength={16}
                         value={customerPhone}
-                        onChange={(e) => setCustomerPhone(e.target.value)}
+                        onChange={(e) => {
+                          setCustomerPhone(sanitizeMobileInput(e.target.value));
+                          if (phoneError) setPhoneError('');
+                        }}
+                        onBlur={() => {
+                          if (customerPhone.trim()) {
+                            const check = validateIndianMobile(customerPhone);
+                            setPhoneError(check.isValid ? '' : (check.error || ''));
+                          }
+                        }}
                         placeholder="98471 20990"
-                        className="w-full pl-9 pr-3 py-2 text-xs sm:text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-plum-700"
+                        className={`w-full pl-9 pr-3 py-2 text-xs sm:text-sm rounded-xl border focus:outline-none focus:ring-2 ${
+                          phoneError
+                            ? 'border-red-400 focus:ring-red-400'
+                            : 'border-slate-200 focus:ring-plum-700'
+                        }`}
                       />
                     </div>
+                    {phoneError && (
+                      <p className="text-[11px] text-red-600 mt-1">{phoneError}</p>
+                    )}
                   </div>
 
                   <div>

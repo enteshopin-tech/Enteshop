@@ -37,7 +37,7 @@ import { LeadStatus, Product, KeralaLocality } from '../../types';
 import { KERALA_LOCALITIES } from '../../data/mockData';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { ImageWithFallback } from '../../components/common/ImageWithFallback';
-import { buildWhatsAppLink } from '../../utils/filterLogic';
+import { buildWhatsAppLink, sanitizeMobileInput, validateIndianMobile } from '../../utils/filterLogic';
 
 export const OwnerDashboardPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -342,13 +342,24 @@ export const OwnerDashboardPage: React.FC = () => {
 
   const handleSaveBusinessProfile = (e: React.FormEvent) => {
     e.preventDefault();
+    const phoneCheck = validateIndianMobile(editPhone);
+    if (!phoneCheck.isValid) {
+      addToast('Invalid Phone Number', phoneCheck.error || 'Please enter a valid 10-digit Indian phone number.', 'warning');
+      return;
+    }
+    const whatsappCheck = validateIndianMobile(editWhatsApp);
+    if (!whatsappCheck.isValid) {
+      addToast('Invalid WhatsApp Number', whatsappCheck.error || 'Please enter a valid 10-digit Indian WhatsApp number.', 'warning');
+      return;
+    }
+
     const finalGallery = [editGallery1, editGallery2, editGallery3, editGallery4].filter(Boolean);
     updateBusiness(business.id, {
       name: editName,
       tagline: editTagline,
       description: editDesc,
-      phone: editPhone,
-      whatsapp: editWhatsApp,
+      phone: phoneCheck.formattedPhone,
+      whatsapp: whatsappCheck.whatsappDigits,
       workingHours: editHours,
       locality: editLocality,
       address: editAddress,
@@ -1179,9 +1190,10 @@ export const OwnerDashboardPage: React.FC = () => {
                         Phone Call Number
                       </label>
                       <input
-                        type="text"
+                        type="tel"
+                        maxLength={16}
                         value={editPhone}
-                        onChange={(e) => setEditPhone(e.target.value)}
+                        onChange={(e) => setEditPhone(sanitizeMobileInput(e.target.value))}
                         className="w-full px-3 py-2 text-xs rounded-xl border border-surface-border focus:outline-none focus:ring-2 focus:ring-plum-700"
                       />
                     </div>
@@ -1191,9 +1203,10 @@ export const OwnerDashboardPage: React.FC = () => {
                         WhatsApp Number
                       </label>
                       <input
-                        type="text"
+                        type="tel"
+                        maxLength={16}
                         value={editWhatsApp}
-                        onChange={(e) => setEditWhatsApp(e.target.value)}
+                        onChange={(e) => setEditWhatsApp(sanitizeMobileInput(e.target.value))}
                         className="w-full px-3 py-2 text-xs rounded-xl border border-surface-border focus:outline-none focus:ring-2 focus:ring-plum-700"
                       />
                     </div>
