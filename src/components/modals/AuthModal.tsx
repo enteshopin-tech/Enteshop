@@ -7,11 +7,7 @@ import {
   ShoppingBag,
   Store,
   ShieldCheck,
-  ShieldAlert,
-  Sparkles,
   Mail,
-  KeyRound,
-  CheckCircle2,
   Eye,
   EyeOff,
   Phone,
@@ -50,10 +46,36 @@ export const AuthModal: React.FC = () => {
   const [sellerPassword, setSellerPassword] = useState('');
   const [showSellerPassword, setShowSellerPassword] = useState(false);
 
-  // Body scroll lock & Escape keyboard navigation
+  const resetCustomerFields = () => {
+    setCustomerUsername('');
+    setCustomerEmail('');
+    setCustomerPhone('');
+    setCustomerPhoneError('');
+    setCustomerPassword('');
+    setShowCustomerPassword(false);
+  };
+
+  const resetSellerFields = () => {
+    setSellerEmail('');
+    setSellerPassword('');
+    setShowSellerPassword(false);
+  };
+
+  const switchCustomerMode = (signUp: boolean) => {
+    setIsCustomerSignUp(signUp);
+    setShowForgotPassword(false);
+    resetCustomerFields();
+  };
+
+  // Reset form fields cleanly on close + lock body scroll while open
   useEffect(() => {
     if (!isAuthModalOpen) {
+      resetCustomerFields();
+      resetSellerFields();
+      setIsCustomerSignUp(false);
+      setActiveRole('customer');
       setShowForgotPassword(false);
+      setAuthSubmitting(false);
       return;
     }
 
@@ -220,6 +242,7 @@ export const AuthModal: React.FC = () => {
               onClick={() => {
                 setActiveRole('customer');
                 setShowForgotPassword(false);
+                resetSellerFields();
               }}
               className={`flex flex-col items-center justify-center py-2 px-1 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                 activeRole === 'customer'
@@ -244,6 +267,7 @@ export const AuthModal: React.FC = () => {
               onClick={() => {
                 setActiveRole('owner');
                 setShowForgotPassword(false);
+                resetCustomerFields();
               }}
               className={`flex flex-col items-center justify-center py-2 px-1 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                 activeRole === 'owner'
@@ -283,7 +307,7 @@ export const AuthModal: React.FC = () => {
                   <div className="flex items-center justify-center p-1 bg-slate-100 rounded-2xl border border-slate-200/60">
                     <button
                       type="button"
-                      onClick={() => setIsCustomerSignUp(false)}
+                      onClick={() => switchCustomerMode(false)}
                       className={`flex-1 py-1.5 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                         !isCustomerSignUp
                           ? 'bg-white text-plum-950 shadow-xs'
@@ -294,7 +318,7 @@ export const AuthModal: React.FC = () => {
                     </button>
                     <button
                       type="button"
-                      onClick={() => setIsCustomerSignUp(true)}
+                      onClick={() => switchCustomerMode(true)}
                       className={`flex-1 py-1.5 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                         isCustomerSignUp
                           ? 'bg-white text-plum-950 shadow-xs'
@@ -447,7 +471,7 @@ export const AuthModal: React.FC = () => {
                   <div className="text-center pt-1">
                     <button
                       type="button"
-                      onClick={() => setIsCustomerSignUp(!isCustomerSignUp)}
+                      onClick={() => switchCustomerMode(!isCustomerSignUp)}
                       className="text-xs text-plum-700 font-bold hover:underline cursor-pointer"
                     >
                       {isCustomerSignUp ? 'Already have an account? Sign In →' : 'New to EnteShop? Create Free Account →'}
