@@ -19,15 +19,26 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { sanitizeMobileInput, validateIndianMobile } from '../../utils/filterLogic';
+import { PasswordResetCard } from '../auth/PasswordResetCard';
 
 export const AuthModal: React.FC = () => {
-  const { isAuthModalOpen, closeAuthModal, loginAs, addToast } = useApp();
+  const {
+    isAuthModalOpen,
+    closeAuthModal,
+    loginAs,
+    authenticateWithPassword,
+    registerCustomerAccount,
+    addToast,
+  } = useApp();
   const navigate = useNavigate();
 
   const [activeRole, setActiveRole] = useState<'customer' | 'owner'>('customer');
+  const [showForgotPassword, setShowForgotPassword] = useState(false);
+  const [authSubmitting, setAuthSubmitting] = useState(false);
 
-  // Customer form state (Username & Password)
+  // Customer form state (Username, Email & Password)
   const [customerUsername, setCustomerUsername] = useState('');
+  const [customerEmail, setCustomerEmail] = useState('');
   const [customerPassword, setCustomerPassword] = useState('');
   const [showCustomerPassword, setShowCustomerPassword] = useState(false);
   const [isCustomerSignUp, setIsCustomerSignUp] = useState(false);
@@ -41,7 +52,10 @@ export const AuthModal: React.FC = () => {
 
   // Body scroll lock & Escape keyboard navigation
   useEffect(() => {
-    if (!isAuthModalOpen) return;
+    if (!isAuthModalOpen) {
+      setShowForgotPassword(false);
+      return;
+    }
 
     // Lock background scroll on body and document element
     const originalBodyOverflow = document.body.style.overflow;
@@ -66,7 +80,7 @@ export const AuthModal: React.FC = () => {
   // -------------------------
   // CUSTOMER FLOWS (Username & Password)
   // -------------------------
-  const handleCustomerSubmit = (e: React.FormEvent) => {
+  const handleCustomerSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanUsername = customerUsername.trim();
     if (!cleanUsername) {
@@ -79,6 +93,15 @@ export const AuthModal: React.FC = () => {
     }
 
     if (isCustomerSignUp) {
+      const cleanEmail = customerEmail.trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+        addToast('Email Required', 'Please enter a valid email address so you can recover your account if needed.', 'warning');
+        return;
+      }
+      if (customerPassword.length < 6) {
+        addToast('Password Too Short', 'Please use at least 6 characters for your password.', 'warning');
+        return;
+      }
       let phoneFormatted: string | undefined;
       if (customerPhone.trim()) {
         const phoneCheck = validateIndianMobile(customerPhone);
@@ -90,14 +113,25 @@ export const AuthModal: React.FC = () => {
         phoneFormatted = phoneCheck.formattedPhone;
       }
       setCustomerPhoneError('');
-      loginAs('customer', cleanUsername, phoneFormatted, undefined, customerPassword);
-      addToast('Account Created Successfully', `Welcome to EnteShop, ${cleanUsername}!`, 'success');
+      setAuthSubmitting(true);
+      const ok = await registerCustomerAccount({
+        name: cleanUsername,
+        email: cleanEmail,
+        phone: phoneFormatted,
+        password: customerPassword,
+      });
+      setAuthSubmitting(false);
+      if (ok) {
+        navigate('/');
+      }
     } else {
-      loginAs('customer', cleanUsername, cleanUsername, undefined, customerPassword);
+      setAuthSubmitting(true);
+      const result = await authenticateWithPassword('customer', cleanUsername, customerPassword);
+      setAuthSubmitting(false);
+      if (result === true) {
+        navigate('/');
+      }
     }
-
-    closeAuthModal();
-    navigate('/');
   };
 
   const handleGoogleLogin = () => {
@@ -110,9 +144,11 @@ export const AuthModal: React.FC = () => {
   // -------------------------
   // SELLER FLOWS
   // -------------------------
-  const handleSellerSubmit = (e: React.FormEvent) => {
+  const handleSellerSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const result = loginAs('owner', undefined, sellerEmail, undefined, sellerPassword);
+    setAuthSubmitting(true);
+    const result = await authenticateWithPassword('owner', sellerEmail, sellerPassword);
+    setAuthSubmitting(false);
     if (result === true) {
       closeAuthModal();
       navigate('/dashboard');
@@ -181,7 +217,10 @@ export const AuthModal: React.FC = () => {
             {/* Tab 1: Customer */}
             <button
               type="button"
-              onClick={() => setActiveRole('customer')}
+              onClick={() => {
+                setActiveRole('customer');
+                setShowForgotPassword(false);
+              }}
               className={`flex flex-col items-center justify-center py-2 px-1 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                 activeRole === 'customer'
                   ? 'bg-white text-plum-950 shadow-sm border border-slate-200/70'
@@ -202,7 +241,10 @@ export const AuthModal: React.FC = () => {
             {/* Tab 2: Business Owner */}
             <button
               type="button"
-              onClick={() => setActiveRole('owner')}
+              onClick={() => {
+                setActiveRole('owner');
+                setShowForgotPassword(false);
+              }}
               className={`flex flex-col items-center justify-center py-2 px-1 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                 activeRole === 'owner'
                   ? 'bg-white text-plum-950 shadow-sm border border-slate-200/70'
@@ -229,174 +271,213 @@ export const AuthModal: React.FC = () => {
               ======================================================== */}
           {activeRole === 'customer' && (
             <div className="space-y-4">
-              {/* Sign In vs Create Account Toggle Tabs */}
-              <div className="flex items-center justify-center p-1 bg-slate-100 rounded-2xl border border-slate-200/60">
-                <button
-                  type="button"
-                  onClick={() => setIsCustomerSignUp(false)}
-                  className={`flex-1 py-1.5 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                    !isCustomerSignUp
-                      ? 'bg-white text-plum-950 shadow-xs'
-                      : 'text-slate-500 hover:text-slate-800'
-                  }`}
-                >
-                  Sign In with Password
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setIsCustomerSignUp(true)}
-                  className={`flex-1 py-1.5 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                    isCustomerSignUp
-                      ? 'bg-white text-plum-950 shadow-xs'
-                      : 'text-slate-500 hover:text-slate-800'
-                  }`}
-                >
-                  Create New Account
-                </button>
-              </div>
-
-              {/* Form */}
-              <form onSubmit={handleCustomerSubmit} className="space-y-3.5">
-                {/* Username Input */}
-                <div>
-                  <div className="flex items-center justify-between mb-1.5">
-                    <label className="block text-xs font-semibold text-slate-700">
-                      {isCustomerSignUp ? 'Choose Username / Full Name *' : 'Username, Mobile or Email *'}
-                    </label>
-                    <span className="text-[10px] text-plum-700 font-semibold bg-plum-50 px-1.5 py-0.5 rounded">
-                      Displays on profile
-                    </span>
-                  </div>
-                  <div className="relative">
-                    <User className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      required
-                      value={customerUsername}
-                      onChange={(e) => setCustomerUsername(e.target.value)}
-                      placeholder={isCustomerSignUp ? 'e.g. Ashik or Priya Nair' : 'e.g. your_username, mobile or email'}
-                      className="w-full pl-9 pr-3 py-2.5 text-xs sm:text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-plum-700/20 focus:border-plum-700 bg-white transition-all shadow-xs"
-                    />
-                  </div>
-                </div>
-
-                {/* Optional Mobile Phone if Signing Up */}
-                {isCustomerSignUp && (
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                      Mobile Number (Optional)
-                    </label>
-                    <div className="relative">
-                      <Phone className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                      <input
-                        type="tel"
-                        maxLength={16}
-                        value={customerPhone}
-                        onChange={(e) => {
-                          setCustomerPhone(sanitizeMobileInput(e.target.value));
-                          if (customerPhoneError) setCustomerPhoneError('');
-                        }}
-                        onBlur={() => {
-                          if (customerPhone.trim()) {
-                            const check = validateIndianMobile(customerPhone);
-                            setCustomerPhoneError(check.isValid ? '' : (check.error || ''));
-                          }
-                        }}
-                        placeholder="e.g. 98471 20990"
-                        className={`w-full pl-9 pr-3 py-2.5 text-xs sm:text-sm rounded-xl border focus:outline-none focus:ring-2 bg-white transition-all shadow-xs ${
-                          customerPhoneError
-                            ? 'border-red-400 focus:ring-red-400/30 focus:border-red-500'
-                            : 'border-slate-200 focus:ring-plum-700/20 focus:border-plum-700'
-                        }`}
-                      />
-                    </div>
-                    {customerPhoneError && (
-                      <p className="text-[11px] text-red-600 mt-1">{customerPhoneError}</p>
-                    )}
-                  </div>
-                )}
-
-                {/* Password Input */}
-                <div>
-                  <div className="flex items-center justify-between mb-1.5">
-                    <label className="block text-xs font-semibold text-slate-700">
-                      {isCustomerSignUp ? 'Create Password *' : 'Password *'}
-                    </label>
-                    {!isCustomerSignUp && (
-                      <span
-                        onClick={() => addToast('Sign In Help', 'Enter your username and password, or click Create New Account.', 'info')}
-                        className="text-[10px] text-plum-700 font-semibold cursor-pointer hover:underline"
-                      >
-                        Help
-                      </span>
-                    )}
-                  </div>
-                  <div className="relative">
-                    <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      type={showCustomerPassword ? 'text' : 'password'}
-                      required
-                      value={customerPassword}
-                      onChange={(e) => setCustomerPassword(e.target.value)}
-                      placeholder={isCustomerSignUp ? 'Create a secure password' : 'Enter your password'}
-                      className="w-full pl-9 pr-9 py-2.5 text-xs sm:text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-plum-700/20 focus:border-plum-700 bg-white transition-all shadow-xs"
-                    />
+              {showForgotPassword ? (
+                <PasswordResetCard
+                  initialIdentifier={customerUsername}
+                  roleLabel="Customer"
+                  onBack={() => setShowForgotPassword(false)}
+                />
+              ) : (
+                <>
+                  {/* Sign In vs Create Account Toggle Tabs */}
+                  <div className="flex items-center justify-center p-1 bg-slate-100 rounded-2xl border border-slate-200/60">
                     <button
                       type="button"
-                      onClick={() => setShowCustomerPassword(!showCustomerPassword)}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
-                      aria-label={showCustomerPassword ? 'Hide password' : 'Show password'}
+                      onClick={() => setIsCustomerSignUp(false)}
+                      className={`flex-1 py-1.5 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                        !isCustomerSignUp
+                          ? 'bg-white text-plum-950 shadow-xs'
+                          : 'text-slate-500 hover:text-slate-800'
+                      }`}
                     >
-                      {showCustomerPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      Sign In with Password
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setIsCustomerSignUp(true)}
+                      className={`flex-1 py-1.5 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                        isCustomerSignUp
+                          ? 'bg-white text-plum-950 shadow-xs'
+                          : 'text-slate-500 hover:text-slate-800'
+                      }`}
+                    >
+                      Create New Account
                     </button>
                   </div>
-                </div>
 
-                {/* Submit Button */}
-                <div className="flex justify-center pt-1">
+                  {/* Form */}
+                  <form onSubmit={handleCustomerSubmit} className="space-y-3.5">
+                    {/* Username Input */}
+                    <div>
+                      <div className="flex items-center justify-between mb-1.5">
+                        <label className="block text-xs font-semibold text-slate-700">
+                          {isCustomerSignUp ? 'Choose Username / Full Name *' : 'Username, Mobile or Email *'}
+                        </label>
+                        <span className="text-[10px] text-plum-700 font-semibold bg-plum-50 px-1.5 py-0.5 rounded">
+                          Displays on profile
+                        </span>
+                      </div>
+                      <div className="relative">
+                        <User className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                        <input
+                          type="text"
+                          required
+                          value={customerUsername}
+                          onChange={(e) => setCustomerUsername(e.target.value)}
+                          placeholder={isCustomerSignUp ? 'e.g. Ashik or Priya Nair' : 'e.g. your_username, mobile or email'}
+                          className="w-full pl-9 pr-3 py-2.5 text-xs sm:text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-plum-700/20 focus:border-plum-700 bg-white transition-all shadow-xs"
+                        />
+                      </div>
+                    </div>
+
+                    {/* Email Address if Signing Up */}
+                    {isCustomerSignUp && (
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                          Email Address *
+                        </label>
+                        <div className="relative">
+                          <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                          <input
+                            type="email"
+                            required
+                            value={customerEmail}
+                            onChange={(e) => setCustomerEmail(e.target.value)}
+                            placeholder="e.g. yourname@gmail.com"
+                            className="w-full pl-9 pr-3 py-2.5 text-xs sm:text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-plum-700/20 focus:border-plum-700 bg-white transition-all shadow-xs"
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Optional Mobile Phone if Signing Up */}
+                    {isCustomerSignUp && (
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                          Mobile Number (Optional)
+                        </label>
+                        <div className="relative">
+                          <Phone className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                          <input
+                            type="tel"
+                            maxLength={16}
+                            value={customerPhone}
+                            onChange={(e) => {
+                              setCustomerPhone(sanitizeMobileInput(e.target.value));
+                              if (customerPhoneError) setCustomerPhoneError('');
+                            }}
+                            onBlur={() => {
+                              if (customerPhone.trim()) {
+                                const check = validateIndianMobile(customerPhone);
+                                setCustomerPhoneError(check.isValid ? '' : (check.error || ''));
+                              }
+                            }}
+                            placeholder="e.g. 98471 20990"
+                            className={`w-full pl-9 pr-3 py-2.5 text-xs sm:text-sm rounded-xl border focus:outline-none focus:ring-2 bg-white transition-all shadow-xs ${
+                              customerPhoneError
+                                ? 'border-red-400 focus:ring-red-400/30 focus:border-red-500'
+                                : 'border-slate-200 focus:ring-plum-700/20 focus:border-plum-700'
+                            }`}
+                          />
+                        </div>
+                        {customerPhoneError && (
+                          <p className="text-[11px] text-red-600 mt-1">{customerPhoneError}</p>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Password Input */}
+                    <div>
+                      <div className="flex items-center justify-between mb-1.5">
+                        <label className="block text-xs font-semibold text-slate-700">
+                          {isCustomerSignUp ? 'Create Password *' : 'Password *'}
+                        </label>
+                        {!isCustomerSignUp && (
+                          <button
+                            type="button"
+                            onClick={() => setShowForgotPassword(true)}
+                            className="text-[10px] text-plum-700 font-semibold cursor-pointer hover:underline"
+                          >
+                            Forgot?
+                          </button>
+                        )}
+                      </div>
+                      <div className="relative">
+                        <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                        <input
+                          type={showCustomerPassword ? 'text' : 'password'}
+                          required
+                          minLength={isCustomerSignUp ? 6 : undefined}
+                          value={customerPassword}
+                          onChange={(e) => setCustomerPassword(e.target.value)}
+                          placeholder={isCustomerSignUp ? 'Create a password (min 6 chars)' : 'Enter your password'}
+                          className="w-full pl-9 pr-9 py-2.5 text-xs sm:text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-plum-700/20 focus:border-plum-700 bg-white transition-all shadow-xs"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowCustomerPassword(!showCustomerPassword)}
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
+                          aria-label={showCustomerPassword ? 'Hide password' : 'Show password'}
+                        >
+                          {showCustomerPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Submit Button */}
+                    <div className="flex justify-center pt-1">
+                      <button
+                        type="submit"
+                        disabled={authSubmitting}
+                        className="w-full py-2.5 px-5 rounded-xl bg-gradient-to-r from-plum-700 to-plum-900 hover:from-plum-800 hover:to-plum-950 disabled:opacity-60 text-white font-semibold text-xs sm:text-[13px] transition-all flex items-center justify-center gap-2 shadow-xs hover:shadow-sm cursor-pointer active:scale-[0.99]"
+                      >
+                        <span>
+                          {authSubmitting
+                            ? 'Authenticating...'
+                            : isCustomerSignUp
+                            ? 'Create Account & Sign In'
+                            : 'Sign In with Password'}
+                        </span>
+                        <ArrowRight className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </form>
+
+                  {/* Quick toggle at bottom */}
+                  <div className="text-center pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setIsCustomerSignUp(!isCustomerSignUp)}
+                      className="text-xs text-plum-700 font-bold hover:underline cursor-pointer"
+                    >
+                      {isCustomerSignUp ? 'Already have an account? Sign In →' : 'New to EnteShop? Create Free Account →'}
+                    </button>
+                  </div>
+
+                  {/* Divider for Google */}
+                  <div className="relative flex items-center justify-center my-1.5">
+                    <div className="border-t border-slate-200/80 w-full" />
+                    <span className="bg-white px-3 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                      or
+                    </span>
+                  </div>
+
+                  {/* Google Fast Sign In */}
                   <button
-                    type="submit"
-                    className="w-full py-2.5 px-5 rounded-xl bg-gradient-to-r from-plum-700 to-plum-900 hover:from-plum-800 hover:to-plum-950 text-white font-semibold text-xs sm:text-[13px] transition-all flex items-center justify-center gap-2 shadow-xs hover:shadow-sm cursor-pointer active:scale-[0.99]"
+                    onClick={handleGoogleLogin}
+                    type="button"
+                    className="w-full py-2 px-4 rounded-xl border border-slate-200 hover:border-slate-300 hover:bg-slate-50/90 bg-white text-slate-700 font-semibold text-xs transition-all flex items-center justify-center gap-2.5 shadow-xs cursor-pointer group"
                   >
-                    <span>{isCustomerSignUp ? 'Create Account & Sign In' : 'Sign In with Password'}</span>
-                    <ArrowRight className="w-4 h-4" />
+                    <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
+                      <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
+                      <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
+                      <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
+                      <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
+                    </svg>
+                    <span>Continue with Google</span>
                   </button>
-                </div>
-              </form>
-
-              {/* Quick toggle at bottom */}
-              <div className="text-center pt-1">
-                <button
-                  type="button"
-                  onClick={() => setIsCustomerSignUp(!isCustomerSignUp)}
-                  className="text-xs text-plum-700 font-bold hover:underline cursor-pointer"
-                >
-                  {isCustomerSignUp ? 'Already have an account? Sign In →' : 'New to EnteShop? Create Free Account →'}
-                </button>
-              </div>
-
-              {/* Divider for Google */}
-              <div className="relative flex items-center justify-center my-1.5">
-                <div className="border-t border-slate-200/80 w-full" />
-                <span className="bg-white px-3 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                  or
-                </span>
-              </div>
-
-              {/* Google Fast Sign In */}
-              <button
-                onClick={handleGoogleLogin}
-                type="button"
-                className="w-full py-2 px-4 rounded-xl border border-slate-200 hover:border-slate-300 hover:bg-slate-50/90 bg-white text-slate-700 font-semibold text-xs transition-all flex items-center justify-center gap-2.5 shadow-xs cursor-pointer group"
-              >
-                <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
-                  <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
-                  <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
-                  <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
-                  <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
-                </svg>
-                <span>Continue with Google</span>
-              </button>
+                </>
+              )}
             </div>
           )}
 
@@ -405,82 +486,97 @@ export const AuthModal: React.FC = () => {
               ======================================================== */}
           {activeRole === 'owner' && (
             <div className="space-y-4">
-              <form onSubmit={handleSellerSubmit} className="space-y-3.5">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                    Registered Business Email
-                  </label>
-                  <div className="relative">
-                    <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="email"
-                      required
-                      value={sellerEmail}
-                      onChange={(e) => setSellerEmail(e.target.value)}
-                      placeholder="e.g. yourname@gmail.com"
-                      className="w-full pl-9 pr-3 py-2.5 text-xs sm:text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-plum-700/20 focus:border-plum-700 bg-white transition-all shadow-xs"
-                    />
-                  </div>
-                </div>
+              {showForgotPassword ? (
+                <PasswordResetCard
+                  initialIdentifier={sellerEmail}
+                  roleLabel="Seller"
+                  onBack={() => setShowForgotPassword(false)}
+                />
+              ) : (
+                <>
+                  <form onSubmit={handleSellerSubmit} className="space-y-3.5">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                        Registered Business Email
+                      </label>
+                      <div className="relative">
+                        <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                        <input
+                          type="email"
+                          required
+                          value={sellerEmail}
+                          onChange={(e) => setSellerEmail(e.target.value)}
+                          placeholder="e.g. yourname@gmail.com"
+                          className="w-full pl-9 pr-3 py-2.5 text-xs sm:text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-plum-700/20 focus:border-plum-700 bg-white transition-all shadow-xs"
+                        />
+                      </div>
+                    </div>
 
-                <div>
-                  <div className="flex items-center justify-between mb-1.5">
-                    <label className="block text-xs font-semibold text-slate-700">
-                      Seller Password
-                    </label>
-                    <span className="text-[10px] text-plum-700 font-semibold cursor-pointer hover:underline">
-                      Forgot?
-                    </span>
-                  </div>
-                  <div className="relative">
-                    <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      type={showSellerPassword ? 'text' : 'password'}
-                      required
-                      value={sellerPassword}
-                      onChange={(e) => setSellerPassword(e.target.value)}
-                      placeholder="Enter password"
-                      className="w-full pl-9 pr-9 py-2.5 text-xs sm:text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-plum-700/20 focus:border-plum-700 bg-white transition-all shadow-xs"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowSellerPassword(!showSellerPassword)}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
-                    >
-                      {showSellerPassword ? (
-                        <EyeOff className="w-4 h-4" />
-                      ) : (
-                        <Eye className="w-4 h-4" />
-                      )}
-                    </button>
-                  </div>
-                </div>
+                    <div>
+                      <div className="flex items-center justify-between mb-1.5">
+                        <label className="block text-xs font-semibold text-slate-700">
+                          Seller Password
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => setShowForgotPassword(true)}
+                          className="text-[10px] text-plum-700 font-semibold cursor-pointer hover:underline"
+                        >
+                          Forgot?
+                        </button>
+                      </div>
+                      <div className="relative">
+                        <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                        <input
+                          type={showSellerPassword ? 'text' : 'password'}
+                          required
+                          value={sellerPassword}
+                          onChange={(e) => setSellerPassword(e.target.value)}
+                          placeholder="Enter password"
+                          className="w-full pl-9 pr-9 py-2.5 text-xs sm:text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-plum-700/20 focus:border-plum-700 bg-white transition-all shadow-xs"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowSellerPassword(!showSellerPassword)}
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
+                        >
+                          {showSellerPassword ? (
+                            <EyeOff className="w-4 h-4" />
+                          ) : (
+                            <Eye className="w-4 h-4" />
+                          )}
+                        </button>
+                      </div>
+                    </div>
 
-                <div className="flex justify-center pt-1">
-                  <button
-                    type="submit"
-                    className="w-full max-w-[320px] py-2.5 px-5 rounded-xl bg-gradient-to-r from-plum-700 to-plum-900 hover:from-plum-800 hover:to-plum-950 text-white font-semibold text-xs sm:text-[13px] transition-all flex items-center justify-center gap-2 shadow-xs hover:shadow-sm cursor-pointer active:scale-[0.99]"
-                  >
-                    <Store className="w-4 h-4" />
-                    <span>Sign In to Seller Dashboard</span>
-                    <ArrowRight className="w-4 h-4" />
-                  </button>
-                </div>
-              </form>
+                    <div className="flex justify-center pt-1">
+                      <button
+                        type="submit"
+                        disabled={authSubmitting}
+                        className="w-full max-w-[320px] py-2.5 px-5 rounded-xl bg-gradient-to-r from-plum-700 to-plum-900 hover:from-plum-800 hover:to-plum-950 disabled:opacity-60 text-white font-semibold text-xs sm:text-[13px] transition-all flex items-center justify-center gap-2 shadow-xs hover:shadow-sm cursor-pointer active:scale-[0.99]"
+                      >
+                        <Store className="w-4 h-4" />
+                        <span>{authSubmitting ? 'Verifying...' : 'Sign In to Seller Dashboard'}</span>
+                        <ArrowRight className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </form>
 
-              {/* Registration Link */}
-              <div className="text-center pt-2">
-                <p className="text-xs text-slate-500">
-                  New home business in Kerala?{' '}
-                  <Link
-                    to="/register-business"
-                    onClick={closeAuthModal}
-                    className="text-plum-700 font-bold hover:underline"
-                  >
-                    List Your Home Business →
-                  </Link>
-                </p>
-              </div>
+                  {/* Registration Link */}
+                  <div className="text-center pt-2">
+                    <p className="text-xs text-slate-500">
+                      New home business in Kerala?{' '}
+                      <Link
+                        to="/register-business"
+                        onClick={closeAuthModal}
+                        className="text-plum-700 font-bold hover:underline"
+                      >
+                        List Your Home Business →
+                      </Link>
+                    </p>
+                  </div>
+                </>
+              )}
             </div>
           )}
         </div>

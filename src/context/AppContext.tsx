@@ -23,6 +23,7 @@ import {
   loginFirebaseUser,
   registerFirebaseBusinessOwner,
   logoutFirebaseUser,
+  sendFirebasePasswordReset,
   getStoredFirebaseSession,
   fetchFirestoreCollection,
   fetchFirestoreDoc,
@@ -118,6 +119,21 @@ interface AppContextType {
     securityCode?: string,
     emailOverride?: string
   ) => boolean | 'pending' | void;
+  authenticateWithPassword: (
+    role: 'customer' | 'owner',
+    identifier: string,
+    password: string
+  ) => Promise<boolean | 'pending'>;
+  registerCustomerAccount: (params: {
+    name: string;
+    email: string;
+    phone?: string;
+    locality?: string;
+    password: string;
+  }) => Promise<boolean>;
+  requestPasswordReset: (
+    identifierOrEmail: string
+  ) => Promise<{ success: boolean; resolvedEmail?: string; error?: string }>;
   logout: () => void;
   resetAllData: () => void;
   isAuthModalOpen: boolean;
@@ -1237,6 +1253,299 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
+  const authenticateWithPassword = async (
+    role: 'customer' | 'owner',
+    identifier: string,
+    password: string
+  ): Promise<boolean | 'pending'> => {
+    const cleanInput = (identifier || '').trim();
+    const isEmail = cleanInput.includes('@');
+    const cleanDigits = (p?: string) => (p ? p.replace(/\D/g, '').slice(-10) : '');
+
+    if (role === 'owner') {
+      const matchedBiz = businesses.find((b) => {
+        if (isEmail && b.email) {
+          return b.email.toLowerCase().trim() === cleanInput.toLowerCase();
+        }
+        const pDigits = cleanDigits(cleanInput);
+        if (pDigits && pDigits.length >= 10 && cleanDigits(b.phone) === pDigits) {
+          return true;
+        }
+        if (b.email && b.email.toLowerCase().trim() === cleanInput.toLowerCase()) {
+          return true;
+        }
+        if (cleanInput && b.ownerName.toLowerCase().trim() === cleanInput.toLowerCase()) {
+          return true;
+        }
+        return false;
+      });
+
+      if (!matchedBiz) {
+        addToast('Seller Not Found', 'No registered seller found with this email or phone number.', 'error');
+        return false;
+      }
+
+      const targetEmail = (matchedBiz.email || (isEmail ? cleanInput : '')).trim().toLowerCase();
+      let verifiedByFirebase = false;
+
+      if (targetEmail) {
+        const authRes = await loginFirebaseUser({ email: targetEmail, password });
+        if (authRes.success) {
+          verifiedByFirebase = true;
+          const uid = authRes.session?.uid;
+          if (uid && matchedBiz.ownerUid !== uid) {
+            const updatedBiz: Business = { ...matchedBiz, ownerUid: uid };
+            setBusinesses((prev) => prev.map((b) => (b.id === matchedBiz.id ? updatedBiz : b)));
+            void saveFirestoreBusiness(updatedBiz);
+          }
+        }
+      }
+
+      const isLegacyMockShop =
+        !matchedBiz.ownerUid && (matchedBiz.id === 'b-1' || matchedBiz.id === 'b-2');
+      const matchesLegacyMockPassword =
+        isLegacyMockShop &&
+        (password === matchedBiz.password ||
+          password === 'demoSellerPass2026' ||
+          password === 'password123');
+
+      if (!verifiedByFirebase && !matchesLegacyMockPassword) {
+        addToast(
+          'Incorrect Password',
+          'Email or password does not match your seller account. Use Forgot Password if needed.',
+          'error'
+        );
+        return false;
+      }
+
+      if (matchedBiz.approvalStatus === 'Pending') {
+        recordUserSession('owner', matchedBiz.ownerName, matchedBiz.phone, matchedBiz.email, matchedBiz.id, matchedBiz.name);
+        setCurrentUser({
+          id: matchedBiz.ownerUid || `u-applicant-${matchedBiz.id}`,
+          name: matchedBiz.ownerName,
+          phone: matchedBiz.phone,
+          email: matchedBiz.email || targetEmail,
+          role: 'customer',
+          businessId: matchedBiz.id,
+        });
+        addToast(
+          'Store Pending Admin Approval',
+          `Your store "${matchedBiz.name}" is awaiting verification from EnteShop Kerala Admin.`,
+          'info'
+        );
+        setIsAuthModalOpen(false);
+        return 'pending';
+      }
+
+      if (matchedBiz.approvalStatus === 'Rejected') {
+        addToast('Listing Suspended', `The store "${matchedBiz.name}" is suspended. Please contact EnteShop Admin.`, 'warning');
+        return false;
+      }
+
+      recordUserSession('owner', matchedBiz.ownerName, matchedBiz.phone, matchedBiz.email, matchedBiz.id, matchedBiz.name);
+      setCurrentUser({
+        id: matchedBiz.ownerUid || `u-owner-${matchedBiz.id}`,
+        name: matchedBiz.ownerName,
+        phone: matchedBiz.phone,
+        email: matchedBiz.email || targetEmail,
+        role: 'owner',
+        businessId: matchedBiz.id,
+      });
+      addToast(`Welcome back, ${matchedBiz.ownerName.split(' ')[0]}!`, `Logged in to "${matchedBiz.name}" dashboard.`, 'success');
+      setIsAuthModalOpen(false);
+      return true;
+    }
+
+    // Customer email/username/mobile + Firebase Auth password verification
+    const inputDigits = /^\+?\d+$/.test(cleanInput) ? cleanDigits(cleanInput) : '';
+    const matchedUser = users.find(
+      (u) =>
+        (isEmail && u.email && u.email.toLowerCase().trim() === cleanInput.toLowerCase()) ||
+        (inputDigits && inputDigits.length >= 10 && cleanDigits(u.phone) === inputDigits) ||
+        (cleanInput && u.name && u.name.toLowerCase().trim() === cleanInput.toLowerCase())
+    );
+    const matchedBiz = businesses.find(
+      (b) =>
+        (isEmail && b.email && b.email.toLowerCase().trim() === cleanInput.toLowerCase()) ||
+        (inputDigits && inputDigits.length >= 10 && cleanDigits(b.phone) === inputDigits) ||
+        (cleanInput && (b.ownerName?.toLowerCase().trim() === cleanInput.toLowerCase() || b.name?.toLowerCase().trim() === cleanInput.toLowerCase()))
+    );
+
+    const resolvedEmail = (isEmail
+      ? cleanInput
+      : matchedUser?.email || matchedBiz?.email || ''
+    )
+      .trim()
+      .toLowerCase();
+
+    if (!resolvedEmail) {
+      addToast(
+        'Account Not Found',
+        'No account matched that username or mobile. Try your registered email or create a free account.',
+        'error'
+      );
+      return false;
+    }
+
+    const authRes = await loginFirebaseUser({ email: resolvedEmail, password });
+    if (!authRes.success) {
+      addToast(
+        'Sign In Failed',
+        'Incorrect password or email. Try again or click Forgot? to reset your password.',
+        'error'
+      );
+      return false;
+    }
+
+    const uid = authRes.session?.uid || matchedUser?.id || `u-customer-${Date.now()}`;
+    const displayName =
+      authRes.user?.name ||
+      matchedUser?.name ||
+      matchedBiz?.ownerName ||
+      resolvedEmail.split('@')[0];
+    const custPhone = matchedUser?.phone || matchedBiz?.phone || '';
+
+    recordUserSession('customer', displayName, custPhone, resolvedEmail, matchedUser?.businessId);
+    setCurrentUser({
+      id: uid,
+      name: displayName,
+      phone: custPhone,
+      email: resolvedEmail,
+      role: 'customer',
+      businessId: matchedUser?.businessId,
+    });
+    addToast('Signed In Successfully', `Welcome back, ${displayName}!`, 'success');
+    setIsAuthModalOpen(false);
+    return true;
+  };
+
+  const registerCustomerAccount = async (params: {
+    name: string;
+    email: string;
+    phone?: string;
+    locality?: string;
+    password: string;
+  }): Promise<boolean> => {
+    const cleanName = (params.name || '').trim();
+    const cleanEmail = (params.email || '').trim().toLowerCase();
+    const cleanPhone = (params.phone || '').trim();
+    const password = params.password || '';
+
+    if (!cleanName || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      addToast('Valid Details Required', 'Please enter your name and a valid email address.', 'warning');
+      return false;
+    }
+    if (password.length < 6) {
+      addToast('Weak Password', 'Please choose a password with at least 6 characters.', 'warning');
+      return false;
+    }
+
+    const res = await registerFirebaseCustomer({
+      name: cleanName,
+      email: cleanEmail,
+      phone: cleanPhone,
+      locality: params.locality,
+      password,
+    });
+
+    if (!res.success || !res.user) {
+      const msg = res.error?.includes('invalid')
+        ? 'An account with this email already exists. Sign in or click Forgot? to reset your password.'
+        : res.error || 'Could not create customer account right now.';
+      addToast('Registration Failed', msg, 'error');
+      return false;
+    }
+
+    const uid = res.user.id || `u-customer-${Date.now()}`;
+    const nowIso = new Date().toISOString();
+    const syncedUser: UserAccount = {
+      id: uid,
+      name: cleanName,
+      phone: cleanPhone,
+      email: cleanEmail,
+      role: 'customer',
+      locality: params.locality || 'Kozhikode',
+      registeredAt: res.user.registeredAt || nowIso,
+      lastLoginAt: nowIso,
+      inquiriesCount: res.user.inquiriesCount || 0,
+      status: 'Active',
+    };
+
+    setUsers((prev) => {
+      const filtered = prev.filter(
+        (u) => u.id !== uid && u.email.toLowerCase().trim() !== cleanEmail
+      );
+      return [syncedUser, ...filtered];
+    });
+    void saveFirestoreUser(syncedUser);
+
+    setCurrentUser({
+      id: uid,
+      name: cleanName,
+      phone: cleanPhone,
+      email: cleanEmail,
+      role: 'customer',
+    });
+
+    addToast('Account Created Successfully', `Welcome to EnteShop, ${cleanName}!`, 'success');
+    setIsAuthModalOpen(false);
+    return true;
+  };
+
+  const requestPasswordReset = async (
+    identifierOrEmail: string
+  ): Promise<{ success: boolean; resolvedEmail?: string; error?: string }> => {
+    const cleanInput = (identifierOrEmail || '').trim();
+    if (!cleanInput) {
+      return { success: false, error: 'Please enter your registered email address.' };
+    }
+
+    let resolvedEmail = '';
+    if (cleanInput.includes('@')) {
+      resolvedEmail = cleanInput.toLowerCase();
+    } else {
+      const cleanDigits = (p?: string) => (p ? p.replace(/\D/g, '').slice(-10) : '');
+      const digits = /^\+?\d+$/.test(cleanInput) ? cleanDigits(cleanInput) : '';
+
+      const userMatch = users.find(
+        (u) =>
+          (digits && digits.length >= 10 && cleanDigits(u.phone) === digits) ||
+          (u.name && u.name.toLowerCase().trim() === cleanInput.toLowerCase())
+      );
+      const bizMatch = businesses.find(
+        (b) =>
+          (digits && digits.length >= 10 && cleanDigits(b.phone) === digits) ||
+          (b.ownerName && b.ownerName.toLowerCase().trim() === cleanInput.toLowerCase()) ||
+          (b.name && b.name.toLowerCase().trim() === cleanInput.toLowerCase())
+      );
+
+      const candidate = (userMatch?.email || bizMatch?.email || '').trim().toLowerCase();
+      if (candidate && !candidate.endsWith('@enteshop.in')) {
+        resolvedEmail = candidate;
+      }
+    }
+
+    if (!resolvedEmail) {
+      return {
+        success: false,
+        error: 'No real email address found for that username/mobile. Please type your email address.',
+      };
+    }
+
+    if (resolvedEmail.endsWith('@enteshop.in')) {
+      return {
+        success: false,
+        error: 'Placeholder @enteshop.in addresses cannot receive reset emails. Please use your real email.',
+      };
+    }
+
+    const res = await sendFirebasePasswordReset(resolvedEmail);
+    if (!res.success) {
+      return { success: false, error: res.error };
+    }
+    return { success: true, resolvedEmail };
+  };
+
   const logout = () => {
     setCurrentUser(null);
     localStorage.removeItem('hb_current_user');
@@ -1352,6 +1661,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
         currentUser,
         loginAs,
+        authenticateWithPassword,
+        registerCustomerAccount,
+        requestPasswordReset,
         logout,
         resetAllData,
         isAuthModalOpen,

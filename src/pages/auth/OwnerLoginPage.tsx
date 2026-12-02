@@ -2,15 +2,17 @@ import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Store, Lock, Mail, ArrowRight, ArrowLeft, ShieldCheck, Sparkles, CheckCircle2, Eye, EyeOff } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { PasswordResetCard } from '../../components/auth/PasswordResetCard';
 
 export const OwnerLoginPage: React.FC = () => {
-  const { loginAs, currentUser } = useApp();
+  const { authenticateWithPassword, currentUser } = useApp();
   const navigate = useNavigate();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [showForgotPassword, setShowForgotPassword] = useState(false);
 
   const handleBack = () => {
     if (window.history.length > 1) {
@@ -26,18 +28,16 @@ export const OwnerLoginPage: React.FC = () => {
     return null;
   }
 
-  const handleOwnerLogin = (e: React.FormEvent) => {
+  const handleOwnerLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
-    setTimeout(() => {
-      const result = loginAs('owner', undefined, email, undefined, password);
-      setLoading(false);
-      if (result === true) {
-        navigate('/dashboard');
-      } else if (result === 'pending') {
-        navigate('/');
-      }
-    }, 400);
+    const result = await authenticateWithPassword('owner', email, password);
+    setLoading(false);
+    if (result === true) {
+      navigate('/dashboard');
+    } else if (result === 'pending') {
+      navigate('/');
+    }
   };
 
   const handleFillDemo = () => {
@@ -83,76 +83,90 @@ export const OwnerLoginPage: React.FC = () => {
 
         {/* Login Card */}
         <div className="bg-white py-8 px-6 sm:px-10 shadow-soft-lg rounded-3xl border border-surface-border">
-          <form onSubmit={handleOwnerLogin} className="space-y-4">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                Registered Business Email
-              </label>
-              <div className="relative">
-                <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="amina.bakes@gmail.com"
-                  className="w-full pl-9 pr-3 py-2.5 text-sm rounded-xl border border-surface-border focus:outline-none focus:ring-2 focus:ring-plum-700 text-slate-900 bg-white"
-                />
-              </div>
-            </div>
+          {showForgotPassword ? (
+            <PasswordResetCard
+              initialIdentifier={email}
+              roleLabel="Seller"
+              onBack={() => setShowForgotPassword(false)}
+            />
+          ) : (
+            <>
+              <form onSubmit={handleOwnerLogin} className="space-y-4">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    Registered Business Email
+                  </label>
+                  <div className="relative">
+                    <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="email"
+                      required
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="amina.bakes@gmail.com"
+                      className="w-full pl-9 pr-3 py-2.5 text-sm rounded-xl border border-surface-border focus:outline-none focus:ring-2 focus:ring-plum-700 text-slate-900 bg-white"
+                    />
+                  </div>
+                </div>
 
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <label className="block text-xs font-semibold text-slate-700">
-                  Password
-                </label>
-                <span className="text-[11px] text-plum-700 hover:underline cursor-pointer">
-                  Forgot password?
-                </span>
-              </div>
-              <div className="relative">
-                <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type={showPassword ? 'text' : 'password'}
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
-                  className="w-full pl-9 pr-9 py-2.5 text-sm rounded-xl border border-surface-border focus:outline-none focus:ring-2 focus:ring-plum-700 text-slate-900 bg-white"
-                />
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="block text-xs font-semibold text-slate-700">
+                      Password
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setShowForgotPassword(true)}
+                      className="text-[11px] text-plum-700 hover:underline cursor-pointer font-semibold"
+                    >
+                      Forgot password?
+                    </button>
+                  </div>
+                  <div className="relative">
+                    <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      required
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="••••••••"
+                      className="w-full pl-9 pr-9 py-2.5 text-sm rounded-xl border border-surface-border focus:outline-none focus:ring-2 focus:ring-plum-700 text-slate-900 bg-white"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword(!showPassword)}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
+                    >
+                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="w-full py-3 px-4 rounded-xl bg-plum-700 hover:bg-plum-800 disabled:opacity-60 text-white font-semibold text-sm transition-all shadow-soft flex items-center justify-center gap-2 cursor-pointer active:scale-[0.99]"
+                >
+                  <span>{loading ? 'Accessing Store...' : 'Sign In to Store Dashboard'}</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </form>
+
+              {/* Quick Demo Helper */}
+              <div className="mt-5 pt-4 border-t border-slate-100 bg-plum-50/50 rounded-xl p-3 text-center">
+                <p className="text-[11px] text-slate-600 mb-2">
+                  Evaluating as a seller?
+                </p>
                 <button
                   type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
+                  onClick={handleFillDemo}
+                  className="text-xs font-bold text-plum-800 bg-white border border-plum-200 px-3 py-1.5 rounded-lg hover:bg-plum-100 transition-colors cursor-pointer"
                 >
-                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  Fill Demo Seller Credentials
                 </button>
               </div>
-            </div>
-
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full py-3 px-4 rounded-xl bg-plum-700 hover:bg-plum-800 text-white font-semibold text-sm transition-all shadow-soft flex items-center justify-center gap-2 cursor-pointer active:scale-[0.99]"
-            >
-              <span>{loading ? 'Accessing Store...' : 'Sign In to Store Dashboard'}</span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
-          </form>
-
-          {/* Quick Demo Helper */}
-          <div className="mt-5 pt-4 border-t border-slate-100 bg-plum-50/50 rounded-xl p-3 text-center">
-            <p className="text-[11px] text-slate-600 mb-2">
-              Evaluating as a seller?
-            </p>
-            <button
-              type="button"
-              onClick={handleFillDemo}
-              className="text-xs font-bold text-plum-800 bg-white border border-plum-200 px-3 py-1.5 rounded-lg hover:bg-plum-100 transition-colors cursor-pointer"
-            >
-              Fill Demo Seller Credentials
-            </button>
-          </div>
+            </>
+          )}
 
           {/* Registration Promotion */}
           <div className="mt-6 pt-5 border-t border-surface-border text-center">

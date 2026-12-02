@@ -13,6 +13,7 @@ export const FIREBASE_CONFIG = {
 const AUTH_SIGNUP_URL = `https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=${FIREBASE_CONFIG.apiKey}`;
 const AUTH_SIGNIN_URL = `https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${FIREBASE_CONFIG.apiKey}`;
 const AUTH_UPDATE_URL = `https://identitytoolkit.googleapis.com/v1/accounts:update?key=${FIREBASE_CONFIG.apiKey}`;
+const AUTH_OOB_URL = `https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=${FIREBASE_CONFIG.apiKey}`;
 const AUTH_REFRESH_URL = `https://securetoken.googleapis.com/v1/token?key=${FIREBASE_CONFIG.apiKey}`;
 const FIRESTORE_BASE_URL = `https://firestore.googleapis.com/v1/projects/${FIREBASE_CONFIG.projectId}/databases/(default)/documents`;
 
@@ -453,7 +454,10 @@ export async function loginFirebaseUser(params: {
     const cleanEmail = rawEmail.includes('@') && rawEmail.includes('.')
       ? rawEmail
       : `${rawEmail.replace(/[^a-z0-9]/g, '') || 'user'}@enteshop.in`;
-    const pass = params.password || 'Customer@123';
+    const pass = params.password ?? '';
+    if (!pass) {
+      return { success: false, error: 'Password is required.' };
+    }
 
     const authRes = await fetch(AUTH_SIGNIN_URL, {
       method: 'POST',
@@ -626,6 +630,58 @@ export async function registerFirebaseBusinessOwner(params: {
   } catch (err: any) {
     console.error('Firebase business registration notice:', err);
     return { success: false, error: err?.message };
+  }
+}
+
+/**
+ * Send a Firebase password reset email using Identity Toolkit sendOobCode.
+ */
+export async function sendFirebasePasswordReset(
+  email: string
+): Promise<{ success: boolean; error?: string }> {
+  const cleanEmail = (email || '').trim().toLowerCase();
+  const isValidFormat = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail);
+  if (!isValidFormat) {
+    return { success: false, error: 'Please enter a valid email address.' };
+  }
+
+  try {
+    const res = await fetch(AUTH_OOB_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        requestType: 'PASSWORD_RESET',
+        email: cleanEmail,
+      }),
+    });
+
+    const data = await res.json();
+    if (!res.ok || data?.error) {
+      const code = String(data?.error?.message || '');
+      if (code.includes('EMAIL_NOT_FOUND')) {
+        return { success: false, error: 'No account found with this email address.' };
+      }
+      if (code.includes('INVALID_EMAIL')) {
+        return { success: false, error: 'Invalid email address format.' };
+      }
+      if (code.includes('TOO_MANY_ATTEMPTS_TRY_LATER')) {
+        return { success: false, error: 'Too many reset attempts. Please wait a few minutes and try again.' };
+      }
+      if (code.includes('USER_DISABLED')) {
+        return { success: false, error: 'This account has been disabled.' };
+      }
+      return {
+        success: false,
+        error: code ? code.replace(/_/g, ' ').toLowerCase() : 'Unable to send password reset email.',
+      };
+    }
+
+    return { success: true };
+  } catch (err: any) {
+    return {
+      success: false,
+      error: err?.message || 'Network error while sending reset email.',
+    };
   }
 }
 

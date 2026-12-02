@@ -17,9 +17,10 @@ import {
   User,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { PasswordResetCard } from '../../components/auth/PasswordResetCard';
 
 export const LoginPage: React.FC = () => {
-  const { loginAs, currentUser, addToast } = useApp();
+  const { loginAs, authenticateWithPassword, currentUser, addToast } = useApp();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 
@@ -36,6 +37,7 @@ export const LoginPage: React.FC = () => {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [showForgotPassword, setShowForgotPassword] = useState(false);
 
   const handleBack = () => {
     if (window.history.length > 1) {
@@ -59,27 +61,25 @@ export const LoginPage: React.FC = () => {
     setSelectedRole(role);
     setEmailOrPhone('');
     setPassword('');
+    setShowForgotPassword(false);
   };
 
-  const handleAuthenticate = (e: React.FormEvent) => {
+  const handleAuthenticate = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
 
-    setTimeout(() => {
-      setLoading(false);
-      // Perform Authentication & Role Check
-      if (selectedRole === 'owner') {
-        const result = loginAs('owner', undefined, emailOrPhone, undefined, password);
-        if (result === true) {
-          navigate('/dashboard');
-        } else if (result === 'pending') {
-          navigate('/');
-        }
-      } else {
-        loginAs('customer', emailOrPhone.trim(), emailOrPhone.trim(), undefined, password);
+    const result = await authenticateWithPassword(selectedRole, emailOrPhone, password);
+    setLoading(false);
+
+    if (selectedRole === 'owner') {
+      if (result === true) {
+        navigate('/dashboard');
+      } else if (result === 'pending') {
         navigate('/');
       }
-    }, 350);
+    } else if (result === true) {
+      navigate('/');
+    }
   };
 
   // Instant 1-Click Role Direct Logins
@@ -172,124 +172,138 @@ export const LoginPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Quick 1-Click Fast Verification Button */}
-          <div className="mb-6 p-3.5 rounded-2xl bg-plum-50/70 border border-plum-100 flex flex-col gap-2">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-plum-900 flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-marigold-500" />
-                <span>Instant Demo Role Verification</span>
-              </span>
-              <span className="text-[10px] uppercase font-bold text-plum-600 bg-white px-2 py-0.5 rounded-full border border-plum-200">
-                1-Click
-              </span>
-            </div>
-            {selectedRole === 'customer' && (
-              <button
-                type="button"
-                onClick={() => handleQuickLogin('customer')}
-                className="w-full py-2 px-3 rounded-xl bg-plum-700 hover:bg-plum-800 text-white text-xs font-bold transition-colors flex items-center justify-center gap-2 cursor-pointer shadow-soft"
-              >
-                <span>Sign in as Customer</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
-            )}
-            {selectedRole === 'owner' && (
-              <button
-                type="button"
-                onClick={() => handleQuickLogin('owner')}
-                className="w-full py-2 px-3 rounded-xl bg-plum-700 hover:bg-plum-800 text-white text-xs font-bold transition-colors flex items-center justify-center gap-2 cursor-pointer shadow-soft"
-              >
-                <span>Sign in as Amina (Owner Dashboard - Sugar Bloom Cakes)</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
-
-          <div className="relative flex items-center justify-center mb-5">
-            <div className="border-t border-slate-200 w-full" />
-            <span className="bg-white px-3 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-              or enter email and password
-            </span>
-          </div>
-
-          {/* Form */}
-          <form onSubmit={handleAuthenticate} className="space-y-4">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                {selectedRole === 'owner'
-                  ? 'Registered Business Email'
-                  : 'Customer Username, Mobile or Email'}
-              </label>
-              <div className="relative">
-                {selectedRole === 'customer' && !emailOrPhone.includes('@') ? (
-                  <User className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                ) : (
-                  <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          {showForgotPassword ? (
+            <PasswordResetCard
+              initialIdentifier={emailOrPhone}
+              roleLabel={selectedRole === 'owner' ? 'Owner' : 'Customer'}
+              onBack={() => setShowForgotPassword(false)}
+            />
+          ) : (
+            <>
+              {/* Quick 1-Click Fast Verification Button */}
+              <div className="mb-6 p-3.5 rounded-2xl bg-plum-50/70 border border-plum-100 flex flex-col gap-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-plum-900 flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5 text-marigold-500" />
+                    <span>Instant Demo Role Verification</span>
+                  </span>
+                  <span className="text-[10px] uppercase font-bold text-plum-600 bg-white px-2 py-0.5 rounded-full border border-plum-200">
+                    1-Click
+                  </span>
+                </div>
+                {selectedRole === 'customer' && (
+                  <button
+                    type="button"
+                    onClick={() => handleQuickLogin('customer')}
+                    className="w-full py-2 px-3 rounded-xl bg-plum-700 hover:bg-plum-800 text-white text-xs font-bold transition-colors flex items-center justify-center gap-2 cursor-pointer shadow-soft"
+                  >
+                    <span>Sign in as Customer</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
                 )}
-                <input
-                  type={selectedRole === 'owner' ? 'email' : 'text'}
-                  required
-                  value={emailOrPhone}
-                  onChange={(e) => setEmailOrPhone(e.target.value)}
-                  placeholder={
-                    selectedRole === 'owner'
-                      ? 'amina.bakes@gmail.com'
-                      : 'e.g. your_username, mobile or email'
-                  }
-                  className="w-full pl-9 pr-3 py-2.5 text-xs sm:text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-plum-700 text-slate-900 bg-white"
-                />
+                {selectedRole === 'owner' && (
+                  <button
+                    type="button"
+                    onClick={() => handleQuickLogin('owner')}
+                    className="w-full py-2 px-3 rounded-xl bg-plum-700 hover:bg-plum-800 text-white text-xs font-bold transition-colors flex items-center justify-center gap-2 cursor-pointer shadow-soft"
+                  >
+                    <span>Sign in as Amina (Owner Dashboard - Sugar Bloom Cakes)</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
-            </div>
 
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <label className="block text-xs font-semibold text-slate-700">
-                  Password / Security Key
-                </label>
-                <span className="text-[11px] text-plum-700 hover:underline cursor-pointer">
-                  Forgot?
+              <div className="relative flex items-center justify-center mb-5">
+                <div className="border-t border-slate-200 w-full" />
+                <span className="bg-white px-3 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                  or enter email and password
                 </span>
               </div>
-              <div className="relative">
-                <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type={showPassword ? 'text' : 'password'}
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
-                  className="w-full pl-9 pr-9 py-2.5 text-xs sm:text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-plum-700 text-slate-900 bg-white"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
-                >
-                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </button>
-              </div>
-            </div>
 
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs sm:text-sm transition-colors flex items-center justify-center gap-2 shadow-soft cursor-pointer"
-            >
-              {loading ? (
-                <span>Authenticating Identity...</span>
-              ) : (
-                <>
-                  <span>
-                    Authenticate & Open{' '}
+              {/* Form */}
+              <form onSubmit={handleAuthenticate} className="space-y-4">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                     {selectedRole === 'owner'
-                      ? 'Owner Dashboard'
-                      : 'Customer Dashboard'}
-                  </span>
-                  <ArrowRight className="w-4 h-4" />
-                </>
-              )}
-            </button>
-          </form>
+                      ? 'Registered Business Email'
+                      : 'Customer Username, Mobile or Email'}
+                  </label>
+                  <div className="relative">
+                    {selectedRole === 'customer' && !emailOrPhone.includes('@') ? (
+                      <User className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    ) : (
+                      <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    )}
+                    <input
+                      type={selectedRole === 'owner' ? 'email' : 'text'}
+                      required
+                      value={emailOrPhone}
+                      onChange={(e) => setEmailOrPhone(e.target.value)}
+                      placeholder={
+                        selectedRole === 'owner'
+                          ? 'amina.bakes@gmail.com'
+                          : 'e.g. your_username, mobile or email'
+                      }
+                      className="w-full pl-9 pr-3 py-2.5 text-xs sm:text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-plum-700 text-slate-900 bg-white"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="block text-xs font-semibold text-slate-700">
+                      Password / Security Key
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setShowForgotPassword(true)}
+                      className="text-[11px] text-plum-700 hover:underline cursor-pointer font-semibold"
+                    >
+                      Forgot?
+                    </button>
+                  </div>
+                  <div className="relative">
+                    <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      required
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="••••••••"
+                      className="w-full pl-9 pr-9 py-2.5 text-xs sm:text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-plum-700 text-slate-900 bg-white"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword(!showPassword)}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
+                    >
+                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="w-full py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white font-bold text-xs sm:text-sm transition-colors flex items-center justify-center gap-2 shadow-soft cursor-pointer"
+                >
+                  {loading ? (
+                    <span>Authenticating Identity...</span>
+                  ) : (
+                    <>
+                      <span>
+                        Authenticate & Open{' '}
+                        {selectedRole === 'owner'
+                          ? 'Owner Dashboard'
+                          : 'Customer Dashboard'}
+                      </span>
+                      <ArrowRight className="w-4 h-4" />
+                    </>
+                  )}
+                </button>
+              </form>
+            </>
+          )}
 
           {/* New User Register Link */}
           <div className="mt-6 pt-5 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">

@@ -13,12 +13,15 @@ import {
   Mail,
   User,
   MapPin,
+  Lock,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { sanitizeMobileInput, validateIndianMobile } from '../../utils/filterLogic';
 
 export const RegisterPage: React.FC = () => {
-  const { loginAs, addToast, currentUser } = useApp();
+  const { registerCustomerAccount, addToast, currentUser } = useApp();
   const navigate = useNavigate();
 
   const handleBack = () => {
@@ -36,6 +39,9 @@ export const RegisterPage: React.FC = () => {
   const [customerPhone, setCustomerPhone] = useState('');
   const [phoneError, setPhoneError] = useState('');
   const [customerEmail, setCustomerEmail] = useState('');
+  const [customerPassword, setCustomerPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [customerCity, setCustomerCity] = useState('Kozhikode');
 
   // If already logged in, redirect
@@ -47,10 +53,20 @@ export const RegisterPage: React.FC = () => {
     }
   }, [currentUser, navigate]);
 
-  const handleCustomerRegister = (e: React.FormEvent) => {
+  const handleCustomerRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!customerName.trim() || !customerPhone.trim()) {
       addToast('Information Needed', 'Please enter your name and phone number.', 'warning');
+      return;
+    }
+
+    const cleanEmail = customerEmail.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      addToast('Valid Email Needed', 'Please enter a valid email address so you can sign in and reset passwords anytime.', 'warning');
+      return;
+    }
+    if (customerPassword.length < 6) {
+      addToast('Password Too Short', 'Please create a password with at least 6 characters.', 'warning');
       return;
     }
 
@@ -62,22 +78,19 @@ export const RegisterPage: React.FC = () => {
     }
     setPhoneError('');
 
-    // Create Customer Account directly and auto-sync with Firebase
-    loginAs(
-      'customer',
-      customerName.trim(),
-      phoneCheck.formattedPhone,
-      undefined,
-      undefined,
-      undefined,
-      customerEmail.trim()
-    );
-    addToast(
-      'Account Created Successfully!',
-      `Welcome to EnteShop, ${customerName}! Start discovering home specialties.`,
-      'success'
-    );
-    navigate('/');
+    setSubmitting(true);
+    const ok = await registerCustomerAccount({
+      name: customerName.trim(),
+      email: cleanEmail,
+      phone: phoneCheck.formattedPhone,
+      locality: customerCity.trim() || 'Kozhikode',
+      password: customerPassword,
+    });
+    setSubmitting(false);
+
+    if (ok) {
+      navigate('/');
+    }
   };
 
   return (
@@ -266,28 +279,58 @@ export const RegisterPage: React.FC = () => {
                   </div>
                 </div>
 
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Email Address (Optional)
-                  </label>
-                  <div className="relative">
-                    <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="email"
-                      value={customerEmail}
-                      onChange={(e) => setCustomerEmail(e.target.value)}
-                      placeholder="yourname@gmail.com"
-                      className="w-full pl-9 pr-3 py-2 text-xs sm:text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-plum-700"
-                    />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Email Address *
+                    </label>
+                    <div className="relative">
+                      <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="email"
+                        required
+                        value={customerEmail}
+                        onChange={(e) => setCustomerEmail(e.target.value)}
+                        placeholder="yourname@gmail.com"
+                        className="w-full pl-9 pr-3 py-2 text-xs sm:text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-plum-700"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Create Password *
+                    </label>
+                    <div className="relative">
+                      <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type={showPassword ? 'text' : 'password'}
+                        required
+                        minLength={6}
+                        value={customerPassword}
+                        onChange={(e) => setCustomerPassword(e.target.value)}
+                        placeholder="Min 6 characters"
+                        className="w-full pl-9 pr-9 py-2 text-xs sm:text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-plum-700"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword(!showPassword)}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
+                        aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      >
+                        {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
                   </div>
                 </div>
 
                 <button
                   type="submit"
-                  className="w-full py-2.5 px-4 rounded-xl bg-plum-700 hover:bg-plum-800 text-white font-bold text-xs sm:text-sm transition-colors flex items-center justify-center gap-2 shadow-soft cursor-pointer mt-2"
+                  disabled={submitting}
+                  className="w-full py-2.5 px-4 rounded-xl bg-plum-700 hover:bg-plum-800 disabled:opacity-60 text-white font-bold text-xs sm:text-sm transition-colors flex items-center justify-center gap-2 shadow-soft cursor-pointer mt-2"
                 >
                   <CheckCircle2 className="w-4 h-4" />
-                  <span>Create Customer Account & Go to Customer Dashboard</span>
+                  <span>{submitting ? 'Creating Account...' : 'Create Customer Account & Go to Customer Dashboard'}</span>
                 </button>
               </form>
             </div>
