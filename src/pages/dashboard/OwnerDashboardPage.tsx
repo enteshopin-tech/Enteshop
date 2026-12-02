@@ -1060,12 +1060,24 @@ export const OwnerDashboardPage: React.FC = () => {
                               <p className="text-slate-500 text-[11px] font-mono">{lead.customerMobile}</p>
                             </td>
                             <td className="py-3 px-3 max-w-xs">
-                              <p className="text-slate-800 line-clamp-2">{lead.requirement}</p>
-                              {lead.quantity && (
-                                <span className="inline-block mt-0.5 text-[10px] text-plum-700 bg-plum-50 px-1.5 py-0.2 rounded font-medium">
-                                  Qty: {lead.quantity}
+                              {lead.productTitle && (
+                                <span className="inline-block mb-1 text-[10px] font-bold text-plum-800 bg-plum-50 border border-plum-200 px-2 py-0.5 rounded-full">
+                                  Item: {lead.productTitle}
                                 </span>
                               )}
+                              <p className="text-slate-800 line-clamp-2">{lead.requirement}</p>
+                              <div className="flex items-center gap-1.5 flex-wrap mt-1">
+                                {lead.quantity && (
+                                  <span className="inline-block text-[10px] text-plum-700 bg-plum-50 px-1.5 py-0.5 rounded font-medium">
+                                    Qty: {lead.quantity}
+                                  </span>
+                                )}
+                                {lead.notes && (
+                                  <span className="inline-block text-[10px] text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded">
+                                    Note: {lead.notes}
+                                  </span>
+                                )}
+                              </div>
                             </td>
                             <td className="py-3 px-3 text-slate-600 tabular-nums">
                               {lead.preferredDate || 'Not specified'}

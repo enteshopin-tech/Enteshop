@@ -48,9 +48,12 @@ import {
   MapPin,
   PhoneCall,
   MessageCircle,
+  Calendar,
+  FileText,
+  Mail,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
-import { Business, LeadStatus, Product, UserAccount } from '../../types';
+import { Business, Lead, LeadStatus, Product, UserAccount } from '../../types';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { KERALA_LOCALITIES } from '../../data/mockData';
 
@@ -169,6 +172,9 @@ export const AdminDashboardPage: React.FC = () => {
   const [selectedBizForProducts, setSelectedBizForProducts] = useState<Business | null>(null);
   const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(null);
   const [reviewStatus, setReviewStatus] = useState<Record<string, 'Published' | 'Flagged' | 'Hidden'>>({});
+  const [leadSearch, setLeadSearch] = useState('');
+  const [leadStatusFilter, setLeadStatusFilter] = useState<'all' | LeadStatus>('all');
+  const [selectedLead, setSelectedLead] = useState<Lead | null>(null);
 
   // Route protection for non-admin users
   if (currentUser?.role !== 'admin') {
@@ -1976,65 +1982,197 @@ export const AdminDashboardPage: React.FC = () => {
             })()}
 
             {/* TAB 5: LEADS MONITOR */}
-            {currentTab === 'leads' && (
-              <div className="bg-white rounded-xl border border-slate-200 shadow-xs p-6 space-y-4">
-                <h2 className="text-base font-bold text-slate-900 font-heading">
-                  Real-Time Lead Stream Across Kerala
-                </h2>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider font-semibold border-b border-slate-200">
-                      <tr>
-                        <th className="py-2.5 px-3">Target Business</th>
-                        <th className="py-2.5 px-3">Customer Info</th>
-                        <th className="py-2.5 px-3">Requirement</th>
-                        <th className="py-2.5 px-3">Status</th>
-                        <th className="py-2.5 px-3">Date</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {leads.length === 0 ? (
+            {currentTab === 'leads' && (() => {
+              const filteredAdminLeads = leads.filter((l) => {
+                if (leadStatusFilter !== 'all' && l.status !== leadStatusFilter) return false;
+                if (leadSearch.trim()) {
+                  const q = leadSearch.toLowerCase();
+                  return (
+                    l.businessName.toLowerCase().includes(q) ||
+                    l.customerName.toLowerCase().includes(q) ||
+                    l.customerMobile.toLowerCase().includes(q) ||
+                    (l.customerEmail || '').toLowerCase().includes(q) ||
+                    (l.productTitle || '').toLowerCase().includes(q) ||
+                    l.requirement.toLowerCase().includes(q)
+                  );
+                }
+                return true;
+              });
+
+              return (
+                <div className="bg-white rounded-xl border border-slate-200 shadow-xs p-6 space-y-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
+                    <div>
+                      <h2 className="text-base font-bold text-slate-900 font-heading">
+                        Real-Time Lead Stream Across Kerala
+                      </h2>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        Full enquiry details, product requests, preferred dates, and customer contact records
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <div className="relative">
+                        <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                        <input
+                          type="text"
+                          value={leadSearch}
+                          onChange={(e) => setLeadSearch(e.target.value)}
+                          placeholder="Search customer, store, item..."
+                          className="pl-8 pr-3 py-1.5 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-plum-700 w-52"
+                        />
+                      </div>
+
+                      <select
+                        value={leadStatusFilter}
+                        onChange={(e) => setLeadStatusFilter(e.target.value as 'all' | LeadStatus)}
+                        className="px-3 py-1.5 text-xs rounded-xl border border-slate-200 bg-white text-slate-700 font-medium cursor-pointer focus:outline-none"
+                      >
+                        <option value="all">All Statuses ({leads.length})</option>
+                        <option value="New">New ({leads.filter((l) => l.status === 'New').length})</option>
+                        <option value="Contacted">Contacted</option>
+                        <option value="In Discussion">In Discussion</option>
+                        <option value="Confirmed">Confirmed</option>
+                        <option value="Completed">Completed</option>
+                        <option value="Lost">Lost</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[920px] text-left text-xs">
+                      <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider font-semibold border-b border-slate-200">
                         <tr>
-                          <td colSpan={5} className="py-12 text-center text-slate-500">
-                            <Users className="w-8 h-8 text-slate-300 mx-auto mb-2" />
-                            <p className="font-semibold text-slate-700">No customer leads yet</p>
-                            <p className="text-[11px] text-slate-400 mt-0.5">
-                              Inbound enquiries from public marketplace buyers will appear here in real time.
-                            </p>
-                          </td>
+                          <th className="py-2.5 px-3">Target Business</th>
+                          <th className="py-2.5 px-3">Customer Info</th>
+                          <th className="py-2.5 px-3">Enquiry & Requirement</th>
+                          <th className="py-2.5 px-3">Status</th>
+                          <th className="py-2.5 px-3">Submitted</th>
+                          <th className="py-2.5 px-3 text-right">Actions</th>
                         </tr>
-                      ) : (
-                        leads.map((l) => (
-                          <tr key={l.id} className="hover:bg-slate-50 transition-colors">
-                            <td className="py-2.5 px-3 font-bold text-slate-900">{l.businessName}</td>
-                            <td className="py-2.5 px-3">
-                              <span className="font-semibold text-slate-800">{l.customerName}</span> (
-                              <span className="text-slate-500 font-mono">{l.customerMobile}</span>)
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {filteredAdminLeads.length === 0 ? (
+                          <tr>
+                            <td colSpan={6} className="py-12 text-center text-slate-500">
+                              <Users className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+                              <p className="font-semibold text-slate-700">
+                                {leads.length === 0 ? 'No customer leads yet' : 'No matching leads found'}
+                              </p>
+                              <p className="text-[11px] text-slate-400 mt-0.5">
+                                {leads.length === 0
+                                  ? 'Inbound enquiries from public marketplace buyers will appear here in real time.'
+                                  : 'Try clearing the search box or switching status filter.'}
+                              </p>
                             </td>
-                            <td className="py-2.5 px-3 max-w-xs truncate text-slate-600">{l.requirement}</td>
-                            <td className="py-2.5 px-3">
-                              <select
-                                value={l.status}
-                                onChange={(e) => updateLeadStatus(l.id, e.target.value as LeadStatus)}
-                                className="text-[11px] font-semibold px-2 py-0.5 rounded border border-slate-300 bg-white cursor-pointer"
-                              >
-                                <option value="New">New</option>
-                                <option value="Contacted">Contacted</option>
-                                <option value="In Discussion">In Discussion</option>
-                                <option value="Confirmed">Confirmed</option>
-                                <option value="Completed">Completed</option>
-                                <option value="Lost">Lost</option>
-                              </select>
-                            </td>
-                            <td className="py-2.5 px-3 text-slate-400 tabular-nums">{l.createdAt.slice(0, 10)}</td>
                           </tr>
-                        ))
-                      )}
-                    </tbody>
-                  </table>
+                        ) : (
+                          filteredAdminLeads.map((l) => {
+                            const targetBiz = businesses.find((b) => b.id === l.businessId);
+                            const whatsappClean = l.customerMobile.replace(/\D/g, '');
+                            return (
+                              <tr key={l.id} className="hover:bg-slate-50/80 transition-colors align-top">
+                                <td className="py-3 px-3">
+                                  <p className="font-bold text-slate-900">{l.businessName}</p>
+                                  {targetBiz && (
+                                    <p className="text-[11px] text-slate-500 mt-0.5">
+                                      {targetBiz.ownerName} · {targetBiz.locality}
+                                    </p>
+                                  )}
+                                </td>
+
+                                <td className="py-3 px-3">
+                                  <p className="font-bold text-slate-900">{l.customerName}</p>
+                                  <p className="text-[11px] text-slate-600 font-mono mt-0.5">{l.customerMobile}</p>
+                                  {l.customerEmail && (
+                                    <p className="text-[11px] text-slate-500 mt-0.5 truncate max-w-[190px]">
+                                      {l.customerEmail}
+                                    </p>
+                                  )}
+                                </td>
+
+                                <td className="py-3 px-3 max-w-sm">
+                                  {l.productTitle && (
+                                    <span className="inline-block mb-1 text-[10px] font-bold text-plum-800 bg-plum-50 border border-plum-200 px-2 py-0.5 rounded-full">
+                                      Product: {l.productTitle}
+                                    </span>
+                                  )}
+                                  <p className="text-slate-700 leading-relaxed line-clamp-2">{l.requirement}</p>
+                                  <div className="flex items-center gap-1.5 flex-wrap mt-1.5">
+                                    {l.quantity && (
+                                      <span className="inline-flex items-center gap-1 text-[10px] font-semibold bg-slate-100 text-slate-700 px-2 py-0.5 rounded-md border border-slate-200">
+                                        <Package className="w-3 h-3 text-plum-600" />
+                                        Qty: {l.quantity}
+                                      </span>
+                                    )}
+                                    {l.preferredDate && (
+                                      <span className="inline-flex items-center gap-1 text-[10px] font-semibold bg-amber-50 text-amber-800 px-2 py-0.5 rounded-md border border-amber-200 tabular-nums">
+                                        <Calendar className="w-3 h-3 text-amber-600" />
+                                        Need by: {l.preferredDate}
+                                      </span>
+                                    )}
+                                  </div>
+                                </td>
+
+                                <td className="py-3 px-3">
+                                  <select
+                                    value={l.status}
+                                    onChange={(e) => updateLeadStatus(l.id, e.target.value as LeadStatus)}
+                                    className={`text-[11px] font-semibold px-2 py-1 rounded-lg border cursor-pointer ${
+                                      l.status === 'New'
+                                        ? 'bg-plum-50 text-plum-800 border-plum-200'
+                                        : l.status === 'Confirmed' || l.status === 'Completed'
+                                        ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                        : 'bg-amber-50 text-amber-800 border-amber-200'
+                                    }`}
+                                  >
+                                    <option value="New">New</option>
+                                    <option value="Contacted">Contacted</option>
+                                    <option value="In Discussion">In Discussion</option>
+                                    <option value="Confirmed">Confirmed</option>
+                                    <option value="Completed">Completed</option>
+                                    <option value="Lost">Lost</option>
+                                  </select>
+                                </td>
+
+                                <td className="py-3 px-3 text-slate-500 tabular-nums whitespace-nowrap">
+                                  {l.createdAt.slice(0, 10)}
+                                </td>
+
+                                <td className="py-3 px-3 text-right whitespace-nowrap">
+                                  <div className="inline-flex items-center gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => setSelectedLead(l)}
+                                      className="inline-flex items-center gap-1 px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-700 font-semibold text-[11px] rounded-lg border border-slate-200 cursor-pointer transition-colors"
+                                      title="View full enquiry details"
+                                    >
+                                      <Eye className="w-3.5 h-3.5 text-plum-700" />
+                                      <span>Details</span>
+                                    </button>
+                                    {whatsappClean && (
+                                      <a
+                                        href={`https://wa.me/${whatsappClean}`}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className="p-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white transition-colors"
+                                        title="Message Customer on WhatsApp"
+                                      >
+                                        <MessageCircle className="w-3.5 h-3.5 fill-current" />
+                                      </a>
+                                    )}
+                                  </div>
+                                </td>
+                              </tr>
+                            );
+                          })
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
-              </div>
-            )}
+              );
+            })()}
 
             {/* TAB 6: REVIEW MODERATION */}
             {currentTab === 'reviews' && (
@@ -3028,6 +3166,179 @@ export const AdminDashboardPage: React.FC = () => {
           </div>
         </div>
       )}
+
+      {/* Lead Full Details Inspection Modal */}
+      {selectedLead && (() => {
+        const targetBiz = businesses.find((b) => b.id === selectedLead.businessId);
+        const custWaDigits = selectedLead.customerMobile.replace(/\D/g, '');
+        return (
+          <div
+            onClick={() => setSelectedLead(null)}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="bg-white rounded-3xl max-w-xl w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-slate-200"
+            >
+              <div className="p-5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+                <div>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-plum-700">
+                    Customer Enquiry Record
+                  </span>
+                  <h3 className="text-base font-bold text-slate-900 font-heading">
+                    {selectedLead.businessName}
+                  </h3>
+                </div>
+                <button
+                  onClick={() => setSelectedLead(null)}
+                  className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-200 rounded-xl transition-colors cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="p-5 space-y-4 text-xs">
+                {/* Customer & Target Store Cards */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-1.5">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
+                      Customer Contact
+                    </span>
+                    <p className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+                      <User className="w-3.5 h-3.5 text-plum-700" />
+                      <span>{selectedLead.customerName}</span>
+                    </p>
+                    <p className="font-mono text-slate-700 flex items-center gap-1.5">
+                      <PhoneCall className="w-3.5 h-3.5 text-slate-400" />
+                      <span>{selectedLead.customerMobile}</span>
+                    </p>
+                    {selectedLead.customerEmail && (
+                      <p className="text-slate-600 flex items-center gap-1.5 break-all">
+                        <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                        <span>{selectedLead.customerEmail}</span>
+                      </p>
+                    )}
+                    {custWaDigits && (
+                      <div className="pt-1.5 flex items-center gap-2">
+                        <a
+                          href={`https://wa.me/${custWaDigits}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-[11px]"
+                        >
+                          <MessageCircle className="w-3 h-3 fill-current" />
+                          <span>WhatsApp</span>
+                        </a>
+                        <a
+                          href={`tel:${custWaDigits}`}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-slate-100 text-slate-700 font-semibold text-[11px] border border-slate-200"
+                        >
+                          <PhoneCall className="w-3 h-3" />
+                          <span>Call</span>
+                        </a>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="p-3.5 rounded-2xl bg-plum-50/50 border border-plum-100 space-y-1.5">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-plum-800 block">
+                      Target Home Business
+                    </span>
+                    <p className="text-sm font-bold text-slate-900">{selectedLead.businessName}</p>
+                    {targetBiz ? (
+                      <>
+                        <p className="text-slate-700">Owner: <strong>{targetBiz.ownerName}</strong></p>
+                        <p className="text-slate-600 flex items-center gap-1">
+                          <MapPin className="w-3.5 h-3.5 text-plum-700" />
+                          <span>{targetBiz.locality}, {targetBiz.district}</span>
+                        </p>
+                        <p className="font-mono text-slate-600">{targetBiz.phone}</p>
+                      </>
+                    ) : (
+                      <p className="text-slate-500">Business ID: {selectedLead.businessId}</p>
+                    )}
+                  </div>
+                </div>
+
+                {/* Full Requirement Information */}
+                <div className="p-4 rounded-2xl bg-white border border-slate-200 space-y-3">
+                  <div className="flex items-center justify-between flex-wrap gap-2">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1">
+                      <FileText className="w-3.5 h-3.5 text-plum-700" />
+                      <span>Full Requirement & Order Info</span>
+                    </span>
+                    <span className="text-[11px] text-slate-400 tabular-nums">
+                      Submitted: {selectedLead.createdAt.slice(0, 10)}
+                    </span>
+                  </div>
+
+                  {selectedLead.productTitle && (
+                    <div className="p-2.5 rounded-xl bg-plum-50 border border-plum-100 text-plum-950 font-semibold">
+                      Selected Product: {selectedLead.productTitle}
+                    </div>
+                  )}
+
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-slate-800 whitespace-pre-wrap leading-relaxed">
+                    {selectedLead.requirement}
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3 pt-1">
+                    <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+                      <span className="text-[10px] text-slate-500 block">Estimated Quantity</span>
+                      <span className="font-bold text-slate-900">
+                        {selectedLead.quantity || 'Not specified'}
+                      </span>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+                      <span className="text-[10px] text-slate-500 block">Preferred Date</span>
+                      <span className="font-bold text-slate-900">
+                        {selectedLead.preferredDate || 'Flexible / Not set'}
+                      </span>
+                    </div>
+                  </div>
+
+                  {selectedLead.notes && (
+                    <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-950">
+                      <span className="text-[10px] font-bold uppercase block">Additional Notes</span>
+                      <p className="mt-0.5">{selectedLead.notes}</p>
+                    </div>
+                  )}
+                </div>
+
+                {/* Live Status Update */}
+                <div className="flex items-center justify-between pt-2 border-t border-slate-100">
+                  <div className="flex items-center gap-2">
+                    <span className="font-semibold text-slate-700">Pipeline Status:</span>
+                    <select
+                      value={selectedLead.status}
+                      onChange={(e) => {
+                        const nextStatus = e.target.value as LeadStatus;
+                        updateLeadStatus(selectedLead.id, nextStatus);
+                        setSelectedLead({ ...selectedLead, status: nextStatus });
+                      }}
+                      className="text-xs font-bold px-3 py-1.5 rounded-xl border border-slate-300 bg-white cursor-pointer"
+                    >
+                      <option value="New">New</option>
+                      <option value="Contacted">Contacted</option>
+                      <option value="In Discussion">In Discussion</option>
+                      <option value="Confirmed">Confirmed</option>
+                      <option value="Completed">Completed</option>
+                      <option value="Lost">Lost</option>
+                    </select>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedLead(null)}
+                    className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs rounded-xl cursor-pointer"
+                  >
+                    Close
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Lightbox / Full-screen Image Preview Modal */}
       {imagePreviewUrl && (

@@ -108,6 +108,7 @@ export const EnquiryModal: React.FC = () => {
         businessName: enquiryModalBusiness.name,
         customerName,
         customerMobile: phoneCheck.formattedPhone,
+        customerEmail: currentUser?.email || undefined,
         requirement,
         productId: enquiryModalProduct?.id,
         productTitle: enquiryModalProduct?.title,

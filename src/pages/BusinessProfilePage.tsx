@@ -101,6 +101,7 @@ export const BusinessProfilePage: React.FC = () => {
         businessName: business.name,
         customerName: sidebarName,
         customerMobile: phoneCheck.formattedPhone,
+        customerEmail: currentUser?.email || undefined,
         requirement: sidebarReq,
         quantity: sidebarQty || undefined,
         preferredDate: sidebarDate || undefined,
