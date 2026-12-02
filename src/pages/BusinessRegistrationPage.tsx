@@ -525,20 +525,10 @@ export const BusinessRegistrationPage: React.FC = () => {
       setStep(step + 1);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } else {
-      // Submit registration
-      const catSamples = CATEGORY_GALLERY_SAMPLES[category] || DEFAULT_GALLERY_SAMPLES;
-      const finalCover =
-        coverImage ||
-        galleryImage1 ||
-        catSamples[0];
-
-      // Guarantee exactly 4 showcase photos are saved for the profile header 2x2 grid
-      const finalGallery = [
-        galleryImage1 || catSamples[0],
-        galleryImage2 || catSamples[1],
-        galleryImage3 || catSamples[2],
-        galleryImage4 || catSamples[3],
-      ];
+      // Save ONLY the photos the entrepreneur actually uploaded (never inject fake stock photos)
+      const uploadedGallery = [galleryImage1, galleryImage2, galleryImage3, galleryImage4].filter(Boolean);
+      const finalCover = coverImage || uploadedGallery[0] || productImage || '';
+      const finalGallery = uploadedGallery;
 
       const phoneCheck = validateIndianMobile(phone);
       const whatsappCheck = validateIndianMobile(whatsapp);
@@ -568,7 +558,7 @@ export const BusinessRegistrationPage: React.FC = () => {
         isOpenNow: true,
         isVerified: true,
         isFeatured: false,
-        logo: logo || 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=160&q=80',
+        logo: logo || '',
         coverImage: finalCover,
         galleryImages: finalGallery,
         serviceArea: serviceAreaInput.split(',').map((s) => s.trim()),
@@ -588,7 +578,7 @@ export const BusinessRegistrationPage: React.FC = () => {
           unit: 'per item',
           isAvailable: true,
           availabilityTag: 'In Stock',
-          image: productImage || coverImage || 'https://images.unsplash.com/photo-1578985545062-69928b1d9587?auto=format&fit=crop&w=1200&q=80',
+          image: productImage || coverImage || '',
           category,
         });
       }

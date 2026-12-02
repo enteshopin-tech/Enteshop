@@ -363,8 +363,8 @@ export const OwnerDashboardPage: React.FC = () => {
       workingHours: editHours,
       locality: editLocality,
       address: editAddress,
-      coverImage: editCoverImage || business.coverImage,
-      galleryImages: finalGallery.length > 0 ? finalGallery : (business.galleryImages || []),
+      coverImage: editCoverImage,
+      galleryImages: finalGallery,
     });
     addToast('Profile Updated', 'Your business profile and showcase photos have been saved successfully.', 'success');
   };

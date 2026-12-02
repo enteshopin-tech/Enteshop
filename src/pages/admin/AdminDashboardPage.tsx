@@ -839,23 +839,31 @@ export const AdminDashboardPage: React.FC = () => {
                             {/* Visual Media Strip: Cover & Products on Left, Round Logo on Right */}
                             <div className="flex items-center justify-between gap-3 mb-3">
                               <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar min-w-0">
-                                <div
-                                  onClick={() => setImagePreviewUrl(biz.coverImage)}
-                                  className="relative w-24 h-16 rounded-xl overflow-hidden border border-slate-200 shrink-0 cursor-pointer group"
-                                  title="Click to view full cover banner"
-                                >
-                                  <img src={biz.coverImage} alt="Cover" className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
-                                  <span className="absolute bottom-1 left-1 bg-black/60 text-white text-[9px] px-1 rounded font-semibold">Cover</span>
-                                </div>
+                                {biz.coverImage && (
+                                  <div
+                                    onClick={() => setImagePreviewUrl(biz.coverImage)}
+                                    className="relative w-24 h-16 rounded-xl overflow-hidden border border-slate-200 shrink-0 cursor-pointer group"
+                                    title="Click to view full cover banner"
+                                  >
+                                    <img src={biz.coverImage} alt="Cover" className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
+                                    <span className="absolute bottom-1 left-1 bg-black/60 text-white text-[9px] px-1 rounded font-semibold">Cover</span>
+                                  </div>
+                                )}
 
                                 {bizProds.map((prod) => (
                                   <div
                                     key={prod.id}
                                     onClick={() => setSelectedBizForProducts(biz)}
-                                    className="relative w-16 h-16 rounded-xl overflow-hidden border border-slate-200 shrink-0 cursor-pointer group"
+                                    className="relative w-16 h-16 rounded-xl overflow-hidden border border-slate-200 shrink-0 cursor-pointer group bg-slate-100"
                                     title={`Product: ${prod.title} (₹${prod.price}) - Click to inspect`}
                                   >
-                                    <img src={prod.image} alt={prod.title} className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
+                                    {prod.image ? (
+                                      <img src={prod.image} alt={prod.title} className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
+                                    ) : (
+                                      <div className="w-full h-full flex items-center justify-center text-slate-400">
+                                        <Package className="w-5 h-5" />
+                                      </div>
+                                    )}
                                     <span className="absolute bottom-1 right-1 bg-plum-900/80 text-white text-[9px] px-1 rounded font-bold">₹{prod.price}</span>
                                   </div>
                                 ))}

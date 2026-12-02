@@ -64,81 +64,17 @@ export const BusinessProfilePage: React.FC = () => {
     .filter((b) => b.category === business.category && b.id !== business.id)
     .slice(0, 3);
 
-  // Showcase category fallback sets to ensure the 4-photo right-side grid is ALWAYS filled with 4 distinct images
-  const CATEGORY_SHOWCASE_FALLBACKS: Record<string, string[]> = {
-    'digital-services': [
-      'https://images.unsplash.com/photo-1555066931-4365d14bab8c?auto=format&fit=crop&w=800&q=80',
-      'https://images.unsplash.com/photo-1551288049-bebda4e38f71?auto=format&fit=crop&w=800&q=80',
-      'https://images.unsplash.com/photo-1507238691740-187a5b1d37b8?auto=format&fit=crop&w=800&q=80',
-      'https://images.unsplash.com/photo-1498050108023-c5249f4df085?auto=format&fit=crop&w=800&q=80',
-    ],
-    'bakery-cakes': [
-      'https://images.unsplash.com/photo-1578985545062-69928b1d9587?auto=format&fit=crop&w=800&q=80',
-      'https://images.unsplash.com/photo-1588195538326-c5b1e9f80a1b?auto=format&fit=crop&w=800&q=80',
-      'https://images.unsplash.com/photo-1565958011703-44f9829ba187?auto=format&fit=crop&w=800&q=80',
-      'https://images.unsplash.com/photo-1535141192574-5d4897c13136?auto=format&fit=crop&w=800&q=80',
-    ],
-    'food-catering': [
-      'https://images.unsplash.com/photo-1563379091339-03b21ab4a4f8?auto=format&fit=crop&w=800&q=80',
-      'https://images.unsplash.com/photo-1589302168068-964664d93dc0?auto=format&fit=crop&w=800&q=80',
-      'https://images.unsplash.com/photo-1626777552726-4a6b54c97e46?auto=format&fit=crop&w=800&q=80',
-      'https://images.unsplash.com/photo-1601050690597-df0568f70950?auto=format&fit=crop&w=800&q=80',
-    ],
-    'clothing-tailoring': [
-      'https://images.unsplash.com/photo-1558769132-cb1aea458c5e?auto=format&fit=crop&w=800&q=80',
-      'https://images.unsplash.com/photo-1617627143750-d86bc21e42bb?auto=format&fit=crop&w=800&q=80',
-      'https://images.unsplash.com/photo-1584917865442-de89df76afd3?auto=format&fit=crop&w=800&q=80',
-      'https://images.unsplash.com/photo-1528459801416-a9e53bbf4e17?auto=format&fit=crop&w=800&q=80',
-    ],
-    'beauty-cosmetics': [
-      'https://images.unsplash.com/photo-1570172619644-dfd03ed5d881?auto=format&fit=crop&w=800&q=80',
-      'https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?auto=format&fit=crop&w=800&q=80',
-      'https://images.unsplash.com/photo-1560066984-138dadb4c035?auto=format&fit=crop&w=800&q=80',
-      'https://images.unsplash.com/photo-1512496015851-a90fb38ba796?auto=format&fit=crop&w=800&q=80',
-    ],
-    'jewellery': [
-      'https://images.unsplash.com/photo-1599643478518-a784e5dc4c8f?auto=format&fit=crop&w=800&q=80',
-      'https://images.unsplash.com/photo-1535632066927-ab7c9ab60908?auto=format&fit=crop&w=800&q=80',
-      'https://images.unsplash.com/photo-1515562141207-7a88fb7ce338?auto=format&fit=crop&w=800&q=80',
-      'https://images.unsplash.com/photo-1605100804763-247f67b3557e?auto=format&fit=crop&w=800&q=80',
-    ],
-  };
+  // Strictly display ONLY real uploaded photos (cover + uploaded gallery images), never inject fake stock photos
+  const mainCover = business.coverImage || business.galleryImages?.[0] || '';
 
-  const genericFallbacks = [
-    'https://images.unsplash.com/photo-1555066931-4365d14bab8c?auto=format&fit=crop&w=800&q=80',
-    'https://images.unsplash.com/photo-1551288049-bebda4e38f71?auto=format&fit=crop&w=800&q=80',
-    'https://images.unsplash.com/photo-1507238691740-187a5b1d37b8?auto=format&fit=crop&w=800&q=80',
-    'https://images.unsplash.com/photo-1498050108023-c5249f4df085?auto=format&fit=crop&w=800&q=80',
-  ];
-
-  const mainCover = business.coverImage || genericFallbacks[0];
-
-  // User-provided gallery images (excluding cover if identical)
-  const userGallery = (business.galleryImages || []).filter(
-    (img) => Boolean(img) && img !== mainCover
+  const userGallery = Array.from(
+    new Set((business.galleryImages || []).filter((img) => Boolean(img) && img !== mainCover))
   );
 
-  const prodPhotos = businessProducts
-    .map((p) => p.image)
-    .filter((img) => Boolean(img) && img !== mainCover && !userGallery.includes(img));
+  const rightSidePhotos = userGallery.slice(0, 4);
 
-  const catFallbacks = CATEGORY_SHOWCASE_FALLBACKS[business.category] || genericFallbacks;
-  const filteredFallbacks = catFallbacks.filter(
-    (img) => img !== mainCover && !userGallery.includes(img) && !prodPhotos.includes(img)
-  );
-
-  // Combine into guaranteed 4 distinct showcase photos for the right-side 2x2 grid
-  // Prioritize user's uploaded gallery photos first, then curated category showcase photos
-  const showcasePool = Array.from(new Set([...userGallery, ...filteredFallbacks, ...prodPhotos]));
-  const rightSidePhotos = [
-    showcasePool[0] || genericFallbacks[0],
-    showcasePool[1] || genericFallbacks[1],
-    showcasePool[2] || genericFallbacks[2],
-    showcasePool[3] || genericFallbacks[3],
-  ];
-
-  // Complete array for lightbox (always 5: 1 main + 4 showcase)
-  const allPhotos = [mainCover, ...rightSidePhotos];
+  // Complete array for lightbox (strictly real photos)
+  const allPhotos = [mainCover, ...userGallery].filter(Boolean);
 
   const handleSidebarEnquiry = (e: React.FormEvent) => {
     e.preventDefault();
@@ -281,57 +217,79 @@ export const BusinessProfilePage: React.FC = () => {
             <ArrowLeft className="w-4 h-4 text-slate-800" />
           </button>
 
-          {/* Hero Gallery: 1 Large Photo Left + 4 Showcase Photos in 2x2 Grid on Right */}
+          {/* Hero Gallery: Adapts cleanly to the exact number of uploaded photos */}
           <div className="grid grid-cols-1 md:grid-cols-4 gap-1.5 h-[320px] md:h-[420px]">
-            {/* 1 Large Photo on Left */}
+            {/* Main Cover Photo */}
             <div
               onClick={() => {
+                if (allPhotos.length === 0) return;
                 setActiveLightboxIndex(0);
                 setLightboxOpen(true);
               }}
-              className="md:col-span-2 h-full min-h-0 overflow-hidden relative group cursor-pointer bg-slate-100"
+              className={`${
+                rightSidePhotos.length > 0 ? 'md:col-span-2' : 'md:col-span-4'
+              } h-full min-h-0 overflow-hidden relative group ${
+                allPhotos.length > 0 ? 'cursor-pointer' : ''
+              } bg-slate-100`}
             >
               <ImageWithFallback
                 src={mainCover}
                 alt={business.name}
                 className="absolute inset-0 w-full h-full object-cover group-hover:scale-102 transition-transform duration-500"
+                fallbackText={business.name}
               />
               <div className="absolute inset-0 bg-slate-950/10 group-hover:bg-transparent transition-colors z-10 pointer-events-none" />
             </div>
 
-            {/* 4 Showcase Photos in 2x2 Grid on Right */}
-            <div className="hidden md:grid md:col-span-2 grid-cols-2 grid-rows-2 gap-1.5 h-full min-h-0">
-              {rightSidePhotos.map((img, idx) => (
-                <div
-                  key={idx}
-                  onClick={() => {
-                    setActiveLightboxIndex(idx + 1);
-                    setLightboxOpen(true);
-                  }}
-                  className="relative w-full h-full min-h-0 overflow-hidden group cursor-pointer bg-slate-200"
-                >
-                  <ImageWithFallback
-                    src={img}
-                    alt={`${business.name} showcase photo ${idx + 1}`}
-                    className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                  />
-                  <div className="absolute inset-0 bg-slate-950/10 group-hover:bg-transparent transition-colors z-10 pointer-events-none" />
-                </div>
-              ))}
-            </div>
+            {/* Right-Side Showcase Grid (only rendered for actual uploaded gallery photos) */}
+            {rightSidePhotos.length > 0 && (
+              <div
+                className={`hidden md:grid md:col-span-2 gap-1.5 h-full min-h-0 ${
+                  rightSidePhotos.length === 1
+                    ? 'grid-cols-1 grid-rows-1'
+                    : rightSidePhotos.length === 2
+                    ? 'grid-cols-2 grid-rows-1'
+                    : 'grid-cols-2 grid-rows-2'
+                }`}
+              >
+                {rightSidePhotos.map((img, idx) => (
+                  <div
+                    key={idx}
+                    onClick={() => {
+                      setActiveLightboxIndex(idx + 1);
+                      setLightboxOpen(true);
+                    }}
+                    className={`relative w-full h-full min-h-0 overflow-hidden group cursor-pointer bg-slate-200 ${
+                      rightSidePhotos.length === 3 && idx === 2 ? 'col-span-2' : ''
+                    }`}
+                  >
+                    <ImageWithFallback
+                      src={img}
+                      alt={`${business.name} showcase photo ${idx + 1}`}
+                      className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                    />
+                    <div className="absolute inset-0 bg-slate-950/10 group-hover:bg-transparent transition-colors z-10 pointer-events-none" />
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* "View all photos" button */}
-          <button
-            onClick={() => {
-              setActiveLightboxIndex(0);
-              setLightboxOpen(true);
-            }}
-            className="absolute bottom-4 right-4 bg-white/95 hover:bg-white text-slate-800 text-xs font-semibold px-3.5 py-2 rounded-xl backdrop-blur-md shadow-md flex items-center gap-2 transition-all cursor-pointer"
-          >
-            <Camera className="w-4 h-4 text-plum-700" />
-            <span>View all {allPhotos.length} photos</span>
-          </button>
+          {allPhotos.length > 0 && (
+            <button
+              onClick={() => {
+                setActiveLightboxIndex(0);
+                setLightboxOpen(true);
+              }}
+              className="absolute bottom-4 right-4 bg-white/95 hover:bg-white text-slate-800 text-xs font-semibold px-3.5 py-2 rounded-xl backdrop-blur-md shadow-md flex items-center gap-2 transition-all cursor-pointer z-20"
+            >
+              <Camera className="w-4 h-4 text-plum-700" />
+              <span>
+                {allPhotos.length === 1 ? 'View photo' : `View all ${allPhotos.length} photos`}
+              </span>
+            </button>
+          )}
         </div>
       </section>
 
