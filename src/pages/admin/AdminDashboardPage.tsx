@@ -51,6 +51,7 @@ import {
   Calendar,
   FileText,
   Mail,
+  ChevronDown,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { Business, Lead, LeadStatus, Product, UserAccount } from '../../types';
@@ -175,6 +176,16 @@ export const AdminDashboardPage: React.FC = () => {
   const [leadSearch, setLeadSearch] = useState('');
   const [leadStatusFilter, setLeadStatusFilter] = useState<'all' | LeadStatus>('all');
   const [selectedLead, setSelectedLead] = useState<Lead | null>(null);
+  const [openLeadStatusId, setOpenLeadStatusId] = useState<string | null>(null);
+
+  const LEAD_STATUS_META: Record<LeadStatus, { dot: string; badge: string }> = {
+    New: { dot: 'bg-plum-600', badge: 'bg-plum-50/80 text-plum-900 border-plum-200 hover:bg-plum-100/70' },
+    Contacted: { dot: 'bg-sky-500', badge: 'bg-sky-50 text-sky-900 border-sky-200 hover:bg-sky-100/70' },
+    'In Discussion': { dot: 'bg-amber-500', badge: 'bg-amber-50 text-amber-900 border-amber-200 hover:bg-amber-100/70' },
+    Confirmed: { dot: 'bg-emerald-500', badge: 'bg-emerald-50 text-emerald-900 border-emerald-200 hover:bg-emerald-100/70' },
+    Completed: { dot: 'bg-teal-600', badge: 'bg-teal-50 text-teal-900 border-teal-200 hover:bg-teal-100/70' },
+    Lost: { dot: 'bg-rose-500', badge: 'bg-rose-50 text-rose-900 border-rose-200 hover:bg-rose-100/70' },
+  };
 
   // Route protection for non-admin users
   if (currentUser?.role !== 'admin') {
@@ -2039,16 +2050,16 @@ export const AdminDashboardPage: React.FC = () => {
                     </div>
                   </div>
 
-                  <div className="overflow-x-auto">
-                    <table className="w-full min-w-[920px] text-left text-xs">
-                      <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider font-semibold border-b border-slate-200">
+                  <div className={`overflow-x-auto ${filteredAdminLeads.length > 0 ? 'pb-24' : ''}`}>
+                    <table className="w-full min-w-[960px] text-left text-xs">
+                      <thead className="bg-slate-50/90 text-slate-500 uppercase tracking-wider font-semibold border-b border-slate-200">
                         <tr>
-                          <th className="py-2.5 px-3">Target Business</th>
-                          <th className="py-2.5 px-3">Customer Info</th>
-                          <th className="py-2.5 px-3">Enquiry & Requirement</th>
-                          <th className="py-2.5 px-3">Status</th>
-                          <th className="py-2.5 px-3">Submitted</th>
-                          <th className="py-2.5 px-3 text-right">Actions</th>
+                          <th className="py-3 px-3">Product & Business</th>
+                          <th className="py-3 px-3">Customer</th>
+                          <th className="py-3 px-3">Requirement</th>
+                          <th className="py-3 px-3">Status</th>
+                          <th className="py-3 px-3">Date</th>
+                          <th className="py-3 px-3 text-right">Actions</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
@@ -2069,77 +2080,144 @@ export const AdminDashboardPage: React.FC = () => {
                         ) : (
                           filteredAdminLeads.map((l) => {
                             const targetBiz = businesses.find((b) => b.id === l.businessId);
+                            const targetProduct = l.productId
+                              ? products.find((p) => p.id === l.productId)
+                              : products.find(
+                                  (p) =>
+                                    p.businessId === l.businessId &&
+                                    l.productTitle &&
+                                    p.title.toLowerCase() === l.productTitle.toLowerCase()
+                                );
+                            const leadThumb =
+                              targetProduct?.image || targetBiz?.coverImage || targetBiz?.logo || '';
                             const whatsappClean = l.customerMobile.replace(/\D/g, '');
+                            const statusMeta = LEAD_STATUS_META[l.status] || LEAD_STATUS_META.New;
+                            const isStatusOpen = openLeadStatusId === l.id;
+
                             return (
-                              <tr key={l.id} className="hover:bg-slate-50/80 transition-colors align-top">
-                                <td className="py-3 px-3">
-                                  <p className="font-bold text-slate-900">{l.businessName}</p>
-                                  {targetBiz && (
-                                    <p className="text-[11px] text-slate-500 mt-0.5">
-                                      {targetBiz.ownerName} · {targetBiz.locality}
-                                    </p>
-                                  )}
+                              <tr key={l.id} className="hover:bg-slate-50/70 transition-colors align-middle">
+                                {/* Product Image + Store Info */}
+                                <td className="py-3.5 px-3">
+                                  <div className="flex items-center gap-3">
+                                    <div
+                                      onClick={() => leadThumb && setImagePreviewUrl(leadThumb)}
+                                      className={`w-11 h-11 rounded-xl overflow-hidden border border-slate-200 bg-slate-100 shrink-0 flex items-center justify-center ${
+                                        leadThumb ? 'cursor-pointer hover:ring-2 hover:ring-plum-300 transition-all' : ''
+                                      }`}
+                                      title={leadThumb ? 'Click to preview product photo' : l.businessName}
+                                    >
+                                      {leadThumb ? (
+                                        <img
+                                          src={leadThumb}
+                                          alt={l.productTitle || l.businessName}
+                                          className="w-full h-full object-cover"
+                                        />
+                                      ) : (
+                                        <Package className="w-4 h-4 text-slate-400" />
+                                      )}
+                                    </div>
+                                    <div className="min-w-0">
+                                      <p className="font-bold text-slate-900 truncate max-w-[210px]">
+                                        {l.productTitle || l.businessName}
+                                      </p>
+                                      <p className="text-[11px] text-slate-500 mt-0.5 truncate max-w-[210px]">
+                                        {l.productTitle ? l.businessName : targetBiz?.ownerName || 'Verified Seller'}
+                                        {targetBiz?.locality ? ` · ${targetBiz.locality}` : ''}
+                                      </p>
+                                    </div>
+                                  </div>
                                 </td>
 
-                                <td className="py-3 px-3">
-                                  <p className="font-bold text-slate-900">{l.customerName}</p>
-                                  <p className="text-[11px] text-slate-600 font-mono mt-0.5">{l.customerMobile}</p>
+                                {/* Customer Info */}
+                                <td className="py-3.5 px-3">
+                                  <p className="font-semibold text-slate-900">{l.customerName}</p>
+                                  <p className="text-[11px] text-slate-500 font-mono mt-0.5">{l.customerMobile}</p>
                                   {l.customerEmail && (
-                                    <p className="text-[11px] text-slate-500 mt-0.5 truncate max-w-[190px]">
+                                    <p className="text-[11px] text-slate-400 mt-0.5 truncate max-w-[180px]">
                                       {l.customerEmail}
                                     </p>
                                   )}
                                 </td>
 
-                                <td className="py-3 px-3 max-w-sm">
-                                  {l.productTitle && (
-                                    <span className="inline-block mb-1 text-[10px] font-bold text-plum-800 bg-plum-50 border border-plum-200 px-2 py-0.5 rounded-full">
-                                      Product: {l.productTitle}
-                                    </span>
+                                {/* Requirement + Clean Minimalist Metadata */}
+                                <td className="py-3.5 px-3 max-w-xs">
+                                  <p className="text-slate-800 font-medium leading-snug line-clamp-2">
+                                    {l.requirement}
+                                  </p>
+                                  {(l.quantity || l.preferredDate) && (
+                                    <div className="flex items-center gap-2 text-[11px] text-slate-500 mt-1 flex-wrap">
+                                      {l.quantity && (
+                                        <span>
+                                          Qty: <strong className="font-semibold text-slate-700">{l.quantity}</strong>
+                                        </span>
+                                      )}
+                                      {l.quantity && l.preferredDate && (
+                                        <span className="text-slate-300">•</span>
+                                      )}
+                                      {l.preferredDate && (
+                                        <span className="tabular-nums">
+                                          Target: <strong className="font-semibold text-slate-700">{l.preferredDate}</strong>
+                                        </span>
+                                      )}
+                                    </div>
                                   )}
-                                  <p className="text-slate-700 leading-relaxed line-clamp-2">{l.requirement}</p>
-                                  <div className="flex items-center gap-1.5 flex-wrap mt-1.5">
-                                    {l.quantity && (
-                                      <span className="inline-flex items-center gap-1 text-[10px] font-semibold bg-slate-100 text-slate-700 px-2 py-0.5 rounded-md border border-slate-200">
-                                        <Package className="w-3 h-3 text-plum-600" />
-                                        Qty: {l.quantity}
-                                      </span>
-                                    )}
-                                    {l.preferredDate && (
-                                      <span className="inline-flex items-center gap-1 text-[10px] font-semibold bg-amber-50 text-amber-800 px-2 py-0.5 rounded-md border border-amber-200 tabular-nums">
-                                        <Calendar className="w-3 h-3 text-amber-600" />
-                                        Need by: {l.preferredDate}
-                                      </span>
+                                </td>
+
+                                {/* Sleek Custom Status Selector */}
+                                <td className="py-3.5 px-3 relative">
+                                  <div className="relative inline-block">
+                                    <button
+                                      type="button"
+                                      onClick={() => setOpenLeadStatusId(isStatusOpen ? null : l.id)}
+                                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-semibold transition-all cursor-pointer whitespace-nowrap ${statusMeta.badge}`}
+                                    >
+                                      <span className={`w-1.5 h-1.5 rounded-full ${statusMeta.dot}`} />
+                                      <span>{l.status}</span>
+                                      <ChevronDown className={`w-3 h-3 opacity-70 transition-transform ${isStatusOpen ? 'rotate-180' : ''}`} />
+                                    </button>
+
+                                    {isStatusOpen && (
+                                      <>
+                                        <div
+                                          className="fixed inset-0 z-20"
+                                          onClick={() => setOpenLeadStatusId(null)}
+                                        />
+                                        <div className="absolute left-0 mt-1.5 w-36 bg-white rounded-xl border border-slate-200 shadow-lg py-1 z-30 animate-in fade-in zoom-in-95 duration-100">
+                                          {(['New', 'Contacted', 'In Discussion', 'Confirmed', 'Completed', 'Lost'] as LeadStatus[]).map((st) => {
+                                            const meta = LEAD_STATUS_META[st];
+                                            return (
+                                              <button
+                                                key={st}
+                                                type="button"
+                                                onClick={() => {
+                                                  updateLeadStatus(l.id, st);
+                                                  setOpenLeadStatusId(null);
+                                                }}
+                                                className={`w-full px-3 py-1.5 text-left text-[11px] font-medium flex items-center justify-between hover:bg-slate-50 cursor-pointer ${
+                                                  l.status === st ? 'text-slate-900 font-bold bg-slate-50/70' : 'text-slate-600'
+                                                }`}
+                                              >
+                                                <span className="flex items-center gap-2">
+                                                  <span className={`w-1.5 h-1.5 rounded-full ${meta.dot}`} />
+                                                  <span>{st}</span>
+                                                </span>
+                                                {l.status === st && <Check className="w-3 h-3 text-plum-700" />}
+                                              </button>
+                                            );
+                                          })}
+                                        </div>
+                                      </>
                                     )}
                                   </div>
                                 </td>
 
-                                <td className="py-3 px-3">
-                                  <select
-                                    value={l.status}
-                                    onChange={(e) => updateLeadStatus(l.id, e.target.value as LeadStatus)}
-                                    className={`text-[11px] font-semibold px-2 py-1 rounded-lg border cursor-pointer ${
-                                      l.status === 'New'
-                                        ? 'bg-plum-50 text-plum-800 border-plum-200'
-                                        : l.status === 'Confirmed' || l.status === 'Completed'
-                                        ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                                        : 'bg-amber-50 text-amber-800 border-amber-200'
-                                    }`}
-                                  >
-                                    <option value="New">New</option>
-                                    <option value="Contacted">Contacted</option>
-                                    <option value="In Discussion">In Discussion</option>
-                                    <option value="Confirmed">Confirmed</option>
-                                    <option value="Completed">Completed</option>
-                                    <option value="Lost">Lost</option>
-                                  </select>
-                                </td>
-
-                                <td className="py-3 px-3 text-slate-500 tabular-nums whitespace-nowrap">
+                                {/* Date */}
+                                <td className="py-3.5 px-3 text-slate-500 text-[11px] tabular-nums whitespace-nowrap">
                                   {l.createdAt.slice(0, 10)}
                                 </td>
 
-                                <td className="py-3 px-3 text-right whitespace-nowrap">
+                                {/* Actions */}
+                                <td className="py-3.5 px-3 text-right whitespace-nowrap">
                                   <div className="inline-flex items-center gap-1.5">
                                     <button
                                       type="button"
@@ -3170,6 +3248,15 @@ export const AdminDashboardPage: React.FC = () => {
       {/* Lead Full Details Inspection Modal */}
       {selectedLead && (() => {
         const targetBiz = businesses.find((b) => b.id === selectedLead.businessId);
+        const targetProduct = selectedLead.productId
+          ? products.find((p) => p.id === selectedLead.productId)
+          : products.find(
+              (p) =>
+                p.businessId === selectedLead.businessId &&
+                selectedLead.productTitle &&
+                p.title.toLowerCase() === selectedLead.productTitle.toLowerCase()
+            );
+        const leadImg = targetProduct?.image || targetBiz?.coverImage || targetBiz?.logo || '';
         const custWaDigits = selectedLead.customerMobile.replace(/\D/g, '');
         return (
           <div
@@ -3181,13 +3268,22 @@ export const AdminDashboardPage: React.FC = () => {
               className="bg-white rounded-3xl max-w-xl w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-slate-200"
             >
               <div className="p-5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
-                <div>
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-plum-700">
-                    Customer Enquiry Record
-                  </span>
-                  <h3 className="text-base font-bold text-slate-900 font-heading">
-                    {selectedLead.businessName}
-                  </h3>
+                <div className="flex items-center gap-3 min-w-0">
+                  {leadImg && (
+                    <img
+                      src={leadImg}
+                      alt={selectedLead.productTitle || selectedLead.businessName}
+                      className="w-11 h-11 rounded-xl object-cover border border-slate-200 shrink-0"
+                    />
+                  )}
+                  <div className="min-w-0">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-plum-700">
+                      Customer Enquiry Record
+                    </span>
+                    <h3 className="text-base font-bold text-slate-900 font-heading truncate">
+                      {selectedLead.productTitle || selectedLead.businessName}
+                    </h3>
+                  </div>
                 </div>
                 <button
                   onClick={() => setSelectedLead(null)}
