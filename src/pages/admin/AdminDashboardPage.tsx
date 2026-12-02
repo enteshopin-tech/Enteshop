@@ -821,17 +821,21 @@ export const AdminDashboardPage: React.FC = () => {
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     {pendingApprovals.map((biz) => {
                       const bizProds = products.filter((p) => p.businessId === biz.id);
+                      const mainCategoryLabel =
+                        categories.find((c) => c.id === biz.category)?.name ||
+                        categories.find((c) => c.id === biz.category)?.shortName ||
+                        biz.category;
                       return (
                         <div
                           key={biz.id}
                           className="p-5 rounded-2xl border border-slate-200 bg-slate-50 flex flex-col justify-between shadow-2xs hover:border-slate-300 transition-colors"
                         >
                           <div>
-                            <div className="flex items-start justify-between gap-2 mb-3">
-                              <span className="text-[11px] font-bold uppercase text-plum-700 bg-plum-50 px-2 py-0.5 rounded border border-plum-200 line-clamp-2">
-                                {biz.subcategory}
+                            <div className="flex items-center justify-between gap-2 mb-3">
+                              <span className="text-[11px] font-bold uppercase text-plum-700 bg-plum-50 px-2 py-0.5 rounded border border-plum-200 truncate">
+                                {mainCategoryLabel}
                               </span>
-                              <span className="text-[11px] text-slate-400 shrink-0 whitespace-nowrap pt-0.5">
+                              <span className="text-[11px] text-slate-400 shrink-0 whitespace-nowrap">
                                 Applied: {biz.registeredAt}
                               </span>
                             </div>
@@ -1084,7 +1088,7 @@ export const AdminDashboardPage: React.FC = () => {
                             </td>
 
                             <td className="py-3 px-3 text-slate-700 font-medium whitespace-nowrap">
-                              {b.subcategory}
+                              {categories.find((c) => c.id === b.category)?.shortName || b.subcategory}
                             </td>
                             <td className="py-3 px-3 text-slate-600 whitespace-nowrap">
                               {b.locality}
