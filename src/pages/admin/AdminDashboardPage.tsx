@@ -827,48 +827,52 @@ export const AdminDashboardPage: React.FC = () => {
                           className="p-5 rounded-2xl border border-slate-200 bg-slate-50 flex flex-col justify-between shadow-2xs hover:border-slate-300 transition-colors"
                         >
                           <div>
-                            <div className="flex items-center justify-between mb-3">
-                              <span className="text-[11px] font-bold uppercase text-plum-700 bg-plum-50 px-2 py-0.5 rounded border border-plum-200">
+                            <div className="flex items-start justify-between gap-2 mb-3">
+                              <span className="text-[11px] font-bold uppercase text-plum-700 bg-plum-50 px-2 py-0.5 rounded border border-plum-200 line-clamp-2">
                                 {biz.subcategory}
                               </span>
-                              <span className="text-[11px] text-slate-400">
+                              <span className="text-[11px] text-slate-400 shrink-0 whitespace-nowrap pt-0.5">
                                 Applied: {biz.registeredAt}
                               </span>
                             </div>
 
-                            {/* Visual Media Strip: Cover Image + Logo + Products */}
-                            <div className="flex items-center gap-2 mb-3 overflow-x-auto pb-1 no-scrollbar">
-                              <div
-                                onClick={() => setImagePreviewUrl(biz.coverImage)}
-                                className="relative w-24 h-16 rounded-xl overflow-hidden border border-slate-200 shrink-0 cursor-pointer group"
-                                title="Click to view full cover banner"
-                              >
-                                <img src={biz.coverImage} alt="Cover" className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
-                                <span className="absolute bottom-1 left-1 bg-black/60 text-white text-[9px] px-1 rounded font-semibold">Cover</span>
+                            {/* Visual Media Strip: Cover & Products on Left, Round Logo on Right */}
+                            <div className="flex items-center justify-between gap-3 mb-3">
+                              <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar min-w-0">
+                                <div
+                                  onClick={() => setImagePreviewUrl(biz.coverImage)}
+                                  className="relative w-24 h-16 rounded-xl overflow-hidden border border-slate-200 shrink-0 cursor-pointer group"
+                                  title="Click to view full cover banner"
+                                >
+                                  <img src={biz.coverImage} alt="Cover" className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
+                                  <span className="absolute bottom-1 left-1 bg-black/60 text-white text-[9px] px-1 rounded font-semibold">Cover</span>
+                                </div>
+
+                                {bizProds.map((prod) => (
+                                  <div
+                                    key={prod.id}
+                                    onClick={() => setSelectedBizForProducts(biz)}
+                                    className="relative w-16 h-16 rounded-xl overflow-hidden border border-slate-200 shrink-0 cursor-pointer group"
+                                    title={`Product: ${prod.title} (₹${prod.price}) - Click to inspect`}
+                                  >
+                                    <img src={prod.image} alt={prod.title} className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
+                                    <span className="absolute bottom-1 right-1 bg-plum-900/80 text-white text-[9px] px-1 rounded font-bold">₹{prod.price}</span>
+                                  </div>
+                                ))}
                               </div>
 
                               {biz.logo && biz.logo !== biz.coverImage && (
                                 <div
                                   onClick={() => setImagePreviewUrl(biz.logo)}
-                                  className="relative w-16 h-16 rounded-xl overflow-hidden border border-slate-200 shrink-0 cursor-pointer group"
-                                  title="Click to view logo / founder portrait"
+                                  className="flex flex-col items-center shrink-0 cursor-pointer group"
+                                  title="Click to view store logo"
                                 >
-                                  <img src={biz.logo} alt="Logo" className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
-                                  <span className="absolute bottom-1 left-1 bg-black/60 text-white text-[9px] px-1 rounded font-semibold">Logo</span>
+                                  <div className="w-16 h-16 rounded-full overflow-hidden border-2 border-white shadow-sm ring-1 ring-slate-200 bg-white">
+                                    <img src={biz.logo} alt="Logo" className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
+                                  </div>
+                                  <span className="text-[9px] text-slate-500 font-semibold mt-1">Logo</span>
                                 </div>
                               )}
-
-                              {bizProds.map((prod) => (
-                                <div
-                                  key={prod.id}
-                                  onClick={() => setSelectedBizForProducts(biz)}
-                                  className="relative w-16 h-16 rounded-xl overflow-hidden border border-slate-200 shrink-0 cursor-pointer group"
-                                  title={`Product: ${prod.title} (₹${prod.price}) - Click to inspect`}
-                                >
-                                  <img src={prod.image} alt={prod.title} className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
-                                  <span className="absolute bottom-1 right-1 bg-plum-900/80 text-white text-[9px] px-1 rounded font-bold">₹{prod.price}</span>
-                                </div>
-                              ))}
                             </div>
 
                             <h3 className="text-sm font-bold text-slate-900 mb-1">
