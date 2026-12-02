@@ -178,6 +178,25 @@ export const AdminDashboardPage: React.FC = () => {
   const [selectedLead, setSelectedLead] = useState<Lead | null>(null);
   const [openLeadStatusId, setOpenLeadStatusId] = useState<string | null>(null);
 
+  const getUserLeads = (u: UserAccount): Lead[] => {
+    const cleanEmail = (u.email || '').trim().toLowerCase();
+    const cleanName = (u.name || '').trim().toLowerCase();
+    const rawDigits = (u.phone || '').replace(/\D/g, '').slice(-10);
+    const userPhoneDigits = rawDigits.length >= 10 && rawDigits !== '9847120990' ? rawDigits : '';
+
+    return leads.filter((l) => {
+      const leadEmail = (l.customerEmail || '').trim().toLowerCase();
+      const leadName = (l.customerName || '').trim().toLowerCase();
+      const leadDigits = (l.customerMobile || '').replace(/\D/g, '').slice(-10);
+
+      if (cleanEmail && leadEmail && leadEmail === cleanEmail) return true;
+      if (cleanEmail && leadName && leadName === cleanEmail) return true;
+      if (cleanName && leadName && leadName === cleanName) return true;
+      if (userPhoneDigits && leadDigits && leadDigits === userPhoneDigits) return true;
+      return false;
+    });
+  };
+
   const LEAD_STATUS_META: Record<LeadStatus, { dot: string; badge: string }> = {
     New: { dot: 'bg-plum-600', badge: 'bg-plum-50/80 text-plum-900 border-plum-200 hover:bg-plum-100/70' },
     Contacted: { dot: 'bg-sky-500', badge: 'bg-sky-50 text-sky-900 border-sky-200 hover:bg-sky-100/70' },
@@ -1791,8 +1810,12 @@ export const AdminDashboardPage: React.FC = () => {
                           </tr>
                         ) : (
                           filteredUsers.map((u) => {
-                            const isCurrent = currentUser?.email === u.email || currentUser?.phone === u.phone;
-                            const cleanPhone = u.phone.replace(/\D/g, '');
+                            const isCurrent =
+                              (currentUser?.email && currentUser.email === u.email) ||
+                              (currentUser?.phone && u.phone && currentUser.phone === u.phone);
+                            const cleanPhone = (u.phone || '').replace(/\D/g, '');
+                            const userLeads = getUserLeads(u);
+                            const liveInquiriesCount = userLeads.length;
 
                             return (
                               <tr key={u.id} className="hover:bg-slate-50/80 transition-colors">
@@ -1855,25 +1878,31 @@ export const AdminDashboardPage: React.FC = () => {
                                 {/* Contact Details */}
                                 <td className="py-3 px-3">
                                   <div className="space-y-1">
-                                    <div className="flex items-center gap-1.5">
-                                      <a
-                                        href={`tel:${u.phone}`}
-                                        className="font-medium text-slate-800 hover:text-plum-900 font-mono text-[11px]"
-                                      >
-                                        {u.phone}
-                                      </a>
-                                      {cleanPhone && (
+                                    {u.phone ? (
+                                      <div className="flex items-center gap-1.5">
                                         <a
-                                          href={`https://wa.me/${cleanPhone}`}
-                                          target="_blank"
-                                          rel="noreferrer"
-                                          className="p-1 rounded-md text-emerald-600 hover:bg-emerald-50 transition-colors"
-                                          title="Open WhatsApp chat"
+                                          href={`tel:${u.phone}`}
+                                          className="font-medium text-slate-800 hover:text-plum-900 font-mono text-[11px]"
                                         >
-                                          <MessageCircle className="w-3.5 h-3.5 fill-current" />
+                                          {u.phone}
                                         </a>
-                                      )}
-                                    </div>
+                                        {cleanPhone && (
+                                          <a
+                                            href={`https://wa.me/${cleanPhone}`}
+                                            target="_blank"
+                                            rel="noreferrer"
+                                            className="p-1 rounded-md text-emerald-600 hover:bg-emerald-50 transition-colors"
+                                            title="Open WhatsApp chat"
+                                          >
+                                            <MessageCircle className="w-3.5 h-3.5 fill-current" />
+                                          </a>
+                                        )}
+                                      </div>
+                                    ) : (
+                                      <span className="text-[11px] text-slate-400 italic block">
+                                        No phone added
+                                      </span>
+                                    )}
                                     <p className="text-[11px] text-slate-500 truncate max-w-[170px]" title={u.email}>
                                       {u.email}
                                     </p>
@@ -1910,9 +1939,21 @@ export const AdminDashboardPage: React.FC = () => {
                                 {/* Activity */}
                                 <td className="py-3 px-3">
                                   {u.role === 'customer' ? (
-                                    <span className="inline-flex items-center gap-1 text-[11px] text-slate-600 font-semibold bg-slate-50 px-2 py-0.5 rounded border border-slate-200">
-                                      {u.inquiriesCount || 0} Inquiries Sent
-                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() => setInspectUser(u)}
+                                      className={`inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-lg border transition-colors cursor-pointer ${
+                                        liveInquiriesCount > 0
+                                          ? 'bg-plum-50 text-plum-900 border-plum-200 hover:bg-plum-100'
+                                          : 'bg-slate-50 text-slate-500 border-slate-200 hover:bg-slate-100'
+                                      }`}
+                                      title="Click to inspect enquiries sent by this customer"
+                                    >
+                                      <span>
+                                        {liveInquiriesCount}{' '}
+                                        {liveInquiriesCount === 1 ? 'Inquiry' : 'Inquiries'} Sent
+                                      </span>
+                                    </button>
                                   ) : u.role === 'owner' && u.businessId ? (
                                     <Link
                                       to={`/business/${u.businessId}`}
@@ -3152,18 +3193,22 @@ export const AdminDashboardPage: React.FC = () => {
               <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
                 <div>
                   <span className="text-[10px] uppercase font-bold text-slate-400">Mobile Phone</span>
-                  <div className="flex items-center justify-between mt-0.5">
-                    <p className="font-bold text-slate-900 font-mono">{inspectUser.phone}</p>
-                    <a
-                      href={`https://wa.me/${inspectUser.phone.replace(/\D/g, '')}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-lg border border-emerald-200"
-                    >
-                      <MessageCircle className="w-3 h-3 fill-current" />
-                      <span>WhatsApp</span>
-                    </a>
-                  </div>
+                  {inspectUser.phone ? (
+                    <div className="flex items-center justify-between mt-0.5">
+                      <p className="font-bold text-slate-900 font-mono">{inspectUser.phone}</p>
+                      <a
+                        href={`https://wa.me/${inspectUser.phone.replace(/\D/g, '')}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-lg border border-emerald-200"
+                      >
+                        <MessageCircle className="w-3 h-3 fill-current" />
+                        <span>WhatsApp</span>
+                      </a>
+                    </div>
+                  ) : (
+                    <p className="text-slate-400 italic mt-0.5">Not provided</p>
+                  )}
                 </div>
                 <div>
                   <span className="text-[10px] uppercase font-bold text-slate-400">Email Address</span>
@@ -3174,6 +3219,52 @@ export const AdminDashboardPage: React.FC = () => {
                   <p className="font-bold text-slate-900 mt-0.5">{inspectUser.locality || 'Kerala'}</p>
                 </div>
               </div>
+
+              {/* Live Enquiries Sent by This User */}
+              {(() => {
+                const userLeads = getUserLeads(inspectUser);
+                return (
+                  <div className="p-3 rounded-xl bg-white border border-slate-200 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] uppercase font-bold text-slate-500">
+                        Live Enquiries Sent ({userLeads.length})
+                      </span>
+                      {userLeads.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setInspectUser(null);
+                            setLeadSearch(inspectUser.email || inspectUser.name);
+                            setSearchParams({ tab: 'leads' });
+                          }}
+                          className="text-[11px] font-semibold text-plum-700 hover:underline cursor-pointer"
+                        >
+                          View in Leads →
+                        </button>
+                      )}
+                    </div>
+                    {userLeads.length === 0 ? (
+                      <p className="text-[11px] text-slate-400 italic">No enquiries submitted yet.</p>
+                    ) : (
+                      <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
+                        {userLeads.map((ul) => (
+                          <div key={ul.id} className="p-2 rounded-lg bg-slate-50 border border-slate-100 flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="font-bold text-slate-900 truncate">
+                                {ul.productTitle || ul.businessName}
+                              </p>
+                              <p className="text-[11px] text-slate-600 line-clamp-1">{ul.requirement}</p>
+                            </div>
+                            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-plum-50 text-plum-800 border border-plum-200 shrink-0">
+                              {ul.status}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
 
               {inspectUser.businessName && (
                 <div className="p-3 rounded-xl bg-amber-50/70 border border-amber-200">

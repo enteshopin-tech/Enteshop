@@ -548,14 +548,45 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const addLead = (leadData: Omit<Lead, 'id' | 'createdAt' | 'status'>) => {
+    const nowIso = new Date().toISOString();
     const newId = `lead-${Date.now()}`;
     const newLead: Lead = {
       ...leadData,
       id: newId,
       status: 'New',
-      createdAt: new Date().toISOString(),
+      createdAt: nowIso,
     };
     setLeads((prev) => [newLead, ...prev]);
+
+    // Sync live enquiry count & last activity on matching registered user account
+    const cleanEmail = (leadData.customerEmail || '').trim().toLowerCase();
+    const cleanName = (leadData.customerName || '').trim().toLowerCase();
+    const rawDigits = (leadData.customerMobile || '').replace(/\D/g, '').slice(-10);
+    const leadDigits = rawDigits.length >= 10 && rawDigits !== '9847120990' ? rawDigits : '';
+
+    setUsers((prev) =>
+      prev.map((u) => {
+        const uEmail = (u.email || '').trim().toLowerCase();
+        const uName = (u.name || '').trim().toLowerCase();
+        const uRawDigits = (u.phone || '').replace(/\D/g, '').slice(-10);
+        const uDigits = uRawDigits.length >= 10 && uRawDigits !== '9847120990' ? uRawDigits : '';
+
+        const isMatch =
+          (cleanEmail && uEmail && uEmail === cleanEmail) ||
+          (cleanName && uEmail && uEmail === cleanName) ||
+          (cleanName && uName && uName === cleanName) ||
+          (leadDigits && uDigits && uDigits === leadDigits);
+
+        return isMatch
+          ? {
+              ...u,
+              inquiriesCount: (u.inquiriesCount || 0) + 1,
+              lastLoginAt: nowIso,
+            }
+          : u;
+      })
+    );
+
     addToast(
       'Enquiry Sent Directly!',
       `Your requirement was submitted to ${leadData.businessName}. They will reach out shortly!`,
@@ -709,7 +740,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const newUser: UserAccount = {
           id: `u-${userRole}-${Date.now()}`,
           name: name || 'Registered User',
-          phone: phone || '+91 98471 20990',
+          phone: phone || '',
           email: email || `${(name || 'user').toLowerCase().replace(/\s+/g, '')}@gmail.com`,
           role: userRole,
           businessId: bizId,
