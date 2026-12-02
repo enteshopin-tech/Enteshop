@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useParams, Link, useNavigate } from 'react-router-dom';
+import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Heart,
   Phone,
@@ -28,6 +28,7 @@ import { buildWhatsAppLink, sanitizeMobileInput, validateIndianMobile } from '..
 export const BusinessProfilePage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const {
     businesses,
     products,
@@ -139,8 +140,12 @@ export const BusinessProfilePage: React.FC = () => {
     return { stars, count, percentage };
   });
 
+  const fromTab = searchParams.get('from');
+
   const handleBack = () => {
-    if (window.history.length > 1) {
+    if (fromTab === 'approvals' || (currentUser?.role === 'admin' && business.approvalStatus === 'Pending')) {
+      navigate('/admin?tab=approvals');
+    } else if (window.history.length > 1) {
       navigate(-1);
     } else if (currentUser?.role === 'admin') {
       navigate('/admin?tab=businesses');

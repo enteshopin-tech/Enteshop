@@ -901,8 +901,7 @@ export const AdminDashboardPage: React.FC = () => {
 
                           <div className="flex items-center gap-2 pt-3 border-t border-slate-200">
                             <Link
-                              to={`/business/${biz.id}`}
-                              target="_blank"
+                              to={`/business/${biz.id}?from=approvals`}
                               className="px-3 py-1.5 bg-white border border-slate-300 text-slate-700 font-semibold text-xs rounded-lg hover:bg-slate-100 flex items-center gap-1"
                             >
                               <Eye className="w-3.5 h-3.5 text-slate-500" />
