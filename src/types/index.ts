@@ -103,6 +103,7 @@ export interface Lead {
 
 export interface Business {
   id: string;
+  ownerUid?: string;
   name: string;
   ownerName: string;
   email?: string;

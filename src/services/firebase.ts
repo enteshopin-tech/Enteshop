@@ -1,4 +1,4 @@
-import { UserAccount } from '../types';
+import { Business, Category, Lead, Product, Review, UserAccount } from '../types';
 
 export const FIREBASE_CONFIG = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY || 'AIzaSyAreasrZKV0_sYHJAU18WEjoKWAPZ7A3Cc',
@@ -13,6 +13,8 @@ export const FIREBASE_CONFIG = {
 const AUTH_SIGNUP_URL = `https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=${FIREBASE_CONFIG.apiKey}`;
 const AUTH_SIGNIN_URL = `https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${FIREBASE_CONFIG.apiKey}`;
 const AUTH_UPDATE_URL = `https://identitytoolkit.googleapis.com/v1/accounts:update?key=${FIREBASE_CONFIG.apiKey}`;
+const AUTH_REFRESH_URL = `https://securetoken.googleapis.com/v1/token?key=${FIREBASE_CONFIG.apiKey}`;
+const FIRESTORE_BASE_URL = `https://firestore.googleapis.com/v1/projects/${FIREBASE_CONFIG.projectId}/databases/(default)/documents`;
 
 export interface FirebaseSession {
   idToken: string;
@@ -21,6 +23,308 @@ export interface FirebaseSession {
   email: string;
   displayName?: string;
 }
+
+export function getStoredFirebaseSession(): FirebaseSession | null {
+  try {
+    const raw = localStorage.getItem('hb_firebase_session');
+    return raw ? (JSON.parse(raw) as FirebaseSession) : null;
+  } catch {
+    return null;
+  }
+}
+
+async function refreshStoredFirebaseToken(): Promise<string | null> {
+  const session = getStoredFirebaseSession();
+  if (!session?.refreshToken) return null;
+
+  try {
+    const res = await fetch(AUTH_REFRESH_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: `grant_type=refresh_token&refresh_token=${encodeURIComponent(session.refreshToken)}`,
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (!data?.id_token) return null;
+
+    const updated: FirebaseSession = {
+      ...session,
+      idToken: data.id_token,
+      refreshToken: data.refresh_token || session.refreshToken,
+    };
+    try {
+      localStorage.setItem('hb_firebase_session', JSON.stringify(updated));
+    } catch {}
+    return updated.idToken;
+  } catch {
+    return null;
+  }
+}
+
+async function firestoreFetch(url: string, init: RequestInit = {}): Promise<Response> {
+  const session = getStoredFirebaseSession();
+  const baseHeaders: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...((init.headers as Record<string, string>) || {}),
+  };
+
+  const headersWithAuth = session?.idToken
+    ? { ...baseHeaders, Authorization: `Bearer ${session.idToken}` }
+    : baseHeaders;
+
+  let res = await fetch(url, { ...init, headers: headersWithAuth });
+
+  if (res.status === 401 && session?.idToken) {
+    const refreshed = await refreshStoredFirebaseToken();
+    const retryHeaders = refreshed
+      ? { ...baseHeaders, Authorization: `Bearer ${refreshed}` }
+      : baseHeaders;
+    res = await fetch(url, { ...init, headers: retryHeaders });
+  }
+
+  return res;
+}
+
+// ========================================================
+// FIRESTORE VALUE SERIALIZERS
+// ========================================================
+type FirestoreValue = Record<string, unknown>;
+
+function toFirestoreValue(val: unknown): FirestoreValue | undefined {
+  if (val === undefined) return undefined;
+  if (val === null) return { nullValue: null };
+  if (typeof val === 'string') return { stringValue: val };
+  if (typeof val === 'boolean') return { booleanValue: val };
+  if (typeof val === 'number') {
+    if (!Number.isFinite(val)) return { doubleValue: 0 };
+    return Number.isInteger(val) ? { integerValue: String(val) } : { doubleValue: val };
+  }
+  if (Array.isArray(val)) {
+    const values = val
+      .map((item) => toFirestoreValue(item))
+      .filter((v): v is FirestoreValue => v !== undefined);
+    return { arrayValue: { values } };
+  }
+  if (typeof val === 'object') {
+    const fields = toFirestoreFields(val as Record<string, unknown>);
+    return { mapValue: { fields } };
+  }
+  return undefined;
+}
+
+export function toFirestoreFields(obj: Record<string, unknown>): Record<string, FirestoreValue> {
+  const fields: Record<string, FirestoreValue> = {};
+  for (const [key, value] of Object.entries(obj)) {
+    const converted = toFirestoreValue(value);
+    if (converted !== undefined) {
+      fields[key] = converted;
+    }
+  }
+  return fields;
+}
+
+function fromFirestoreValue(fv: Record<string, any> | undefined): unknown {
+  if (!fv) return undefined;
+  if ('stringValue' in fv) return fv.stringValue;
+  if ('booleanValue' in fv) return fv.booleanValue;
+  if ('integerValue' in fv) return Number(fv.integerValue);
+  if ('doubleValue' in fv) return Number(fv.doubleValue);
+  if ('nullValue' in fv) return null;
+  if ('timestampValue' in fv) return fv.timestampValue;
+  if ('arrayValue' in fv) {
+    const values = fv.arrayValue?.values || [];
+    return values.map((v: Record<string, any>) => fromFirestoreValue(v));
+  }
+  if ('mapValue' in fv) {
+    const fields = fv.mapValue?.fields || {};
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(fields)) {
+      out[k] = fromFirestoreValue(v as Record<string, any>);
+    }
+    return out;
+  }
+  return undefined;
+}
+
+function fromFirestoreDocument<T>(doc: { name?: string; fields?: Record<string, any> }): T | null {
+  if (!doc?.fields) return null;
+  const obj: Record<string, unknown> = {};
+  for (const [key, val] of Object.entries(doc.fields)) {
+    obj[key] = fromFirestoreValue(val);
+  }
+  if (!obj.id && doc.name) {
+    const segments = doc.name.split('/');
+    obj.id = segments[segments.length - 1];
+  }
+  return obj as T;
+}
+
+// ========================================================
+// GENERIC CLOUD FIRESTORE CRUD HELPERS
+// ========================================================
+export async function fetchFirestoreCollection<T>(collectionName: string): Promise<T[] | null> {
+  try {
+    const items: T[] = [];
+    let pageToken: string | undefined;
+
+    do {
+      const qs = new URLSearchParams({ pageSize: '300' });
+      if (pageToken) qs.set('pageToken', pageToken);
+      const url = `${FIRESTORE_BASE_URL}/${collectionName}?${qs.toString()}`;
+      const res = await firestoreFetch(url);
+      if (!res.ok) {
+        console.warn(`Firestore fetch failed for ${collectionName}:`, res.status);
+        return null;
+      }
+      const json = await res.json();
+      const docs = Array.isArray(json.documents) ? json.documents : [];
+      for (const doc of docs) {
+        const parsed = fromFirestoreDocument<T>(doc);
+        if (parsed) items.push(parsed);
+      }
+      pageToken = json.nextPageToken;
+    } while (pageToken);
+
+    return items;
+  } catch (err) {
+    console.warn(`Firestore fetch exception (${collectionName}):`, err);
+    return null;
+  }
+}
+
+export async function fetchFirestoreDoc<T>(collectionName: string, docId: string): Promise<T | null> {
+  try {
+    const url = `${FIRESTORE_BASE_URL}/${collectionName}/${encodeURIComponent(docId)}`;
+    const res = await firestoreFetch(url);
+    if (!res.ok) return null;
+    const json = await res.json();
+    return fromFirestoreDocument<T>(json);
+  } catch {
+    return null;
+  }
+}
+
+export async function saveFirestoreDoc(
+  collectionName: string,
+  docId: string,
+  data: Record<string, unknown>
+): Promise<boolean> {
+  try {
+    const url = `${FIRESTORE_BASE_URL}/${collectionName}/${encodeURIComponent(docId)}`;
+    const res = await firestoreFetch(url, {
+      method: 'PATCH',
+      body: JSON.stringify({ fields: toFirestoreFields(data) }),
+    });
+    if (!res.ok) {
+      console.warn(`Firestore save failed (${collectionName}/${docId}):`, res.status);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.warn(`Firestore save exception (${collectionName}/${docId}):`, err);
+    return false;
+  }
+}
+
+export async function deleteFirestoreDoc(collectionName: string, docId: string): Promise<boolean> {
+  try {
+    const url = `${FIRESTORE_BASE_URL}/${collectionName}/${encodeURIComponent(docId)}`;
+    const res = await firestoreFetch(url, { method: 'DELETE' });
+    return res.ok || res.status === 404;
+  } catch (err) {
+    console.warn(`Firestore delete exception (${collectionName}/${docId}):`, err);
+    return false;
+  }
+}
+
+// ========================================================
+// ENTITY-SPECIFIC FIRESTORE SYNC HELPERS
+// ========================================================
+export const saveFirestoreBusiness = (b: Business) =>
+  saveFirestoreDoc('businesses', b.id, b as unknown as Record<string, unknown>);
+
+export const deleteFirestoreBusiness = (id: string) => deleteFirestoreDoc('businesses', id);
+
+export const saveFirestoreProduct = (p: Product) =>
+  saveFirestoreDoc('products', p.id, p as unknown as Record<string, unknown>);
+
+export const deleteFirestoreProduct = (id: string) => deleteFirestoreDoc('products', id);
+
+export const saveFirestoreLead = (l: Lead) =>
+  saveFirestoreDoc('leads', l.id, l as unknown as Record<string, unknown>);
+
+export const deleteFirestoreLead = (id: string) => deleteFirestoreDoc('leads', id);
+
+export const saveFirestoreReview = (r: Review) =>
+  saveFirestoreDoc('reviews', r.id, r as unknown as Record<string, unknown>);
+
+export const saveFirestoreCategory = (c: Category) =>
+  saveFirestoreDoc('categories', c.id, c as unknown as Record<string, unknown>);
+
+export const saveFirestoreUser = (u: UserAccount) =>
+  saveFirestoreDoc('users', u.id, u as unknown as Record<string, unknown>);
+
+export const deleteFirestoreUser = (id: string) => deleteFirestoreDoc('users', id);
+
+export async function saveUserSavedPreferences(
+  userId: string,
+  savedBusinessIds: string[],
+  savedProductIds: string[]
+): Promise<boolean> {
+  if (!userId) return false;
+  return saveFirestoreDoc('userPreferences', userId, {
+    id: userId,
+    savedBusinessIds,
+    savedProductIds,
+    updatedAt: new Date().toISOString(),
+  });
+}
+
+export async function fetchUserSavedPreferences(
+  userId: string
+): Promise<{ savedBusinessIds: string[]; savedProductIds: string[] } | null> {
+  if (!userId) return null;
+  return fetchFirestoreDoc<{ savedBusinessIds: string[]; savedProductIds: string[] }>(
+    'userPreferences',
+    userId
+  );
+}
+
+/**
+ * Seeds initial platform collections into Cloud Firestore once when a fresh database is connected.
+ */
+export async function seedFirestoreCollections(seed: {
+  businesses: Business[];
+  products: Product[];
+  reviews: Review[];
+  leads: Lead[];
+  categories: Category[];
+  users: UserAccount[];
+}): Promise<boolean> {
+  try {
+    const writes: Promise<boolean>[] = [
+      ...seed.categories.map((c) => saveFirestoreCategory(c)),
+      ...seed.businesses.map((b) => saveFirestoreBusiness(b)),
+      ...seed.products.map((p) => saveFirestoreProduct(p)),
+      ...seed.reviews.map((r) => saveFirestoreReview(r)),
+      ...seed.leads.map((l) => saveFirestoreLead(l)),
+      ...seed.users.map((u) => saveFirestoreUser(u)),
+    ];
+    await Promise.all(writes);
+    await saveFirestoreDoc('platform', 'meta', {
+      seeded: true,
+      seededAt: new Date().toISOString(),
+    });
+    return true;
+  } catch (err) {
+    console.warn('Firestore initial seed notice:', err);
+    return false;
+  }
+}
+
+// ========================================================
+// FIREBASE AUTHENTICATION HELPERS
+// ========================================================
 
 /**
  * Automatically registers user in Firebase Authentication
@@ -103,7 +407,7 @@ export async function registerFirebaseCustomer(params: {
     };
 
     try {
-      const firestoreUrl = `https://firestore.googleapis.com/v1/projects/${FIREBASE_CONFIG.projectId}/databases/(default)/documents/users/${uid}`;
+      const firestoreUrl = `${FIRESTORE_BASE_URL}/users/${uid}`;
       await fetch(firestoreUrl, {
         method: 'PATCH',
         headers: {
@@ -111,16 +415,7 @@ export async function registerFirebaseCustomer(params: {
           Authorization: `Bearer ${idToken}`,
         },
         body: JSON.stringify({
-          fields: {
-            id: { stringValue: uid },
-            name: { stringValue: params.name || 'Registered Customer' },
-            email: { stringValue: cleanEmail },
-            phone: { stringValue: params.phone },
-            role: { stringValue: 'customer' },
-            locality: { stringValue: params.locality || 'Kozhikode' },
-            status: { stringValue: 'Active' },
-            registeredAt: { stringValue: new Date().toISOString() },
-          },
+          fields: toFirestoreFields(userDoc as unknown as Record<string, unknown>),
         }),
       });
     } catch (fsErr) {
@@ -204,19 +499,15 @@ export async function loginFirebaseUser(params: {
     };
 
     try {
-      const firestoreUrl = `https://firestore.googleapis.com/v1/projects/${FIREBASE_CONFIG.projectId}/databases/(default)/documents/users/${uid}`;
+      const firestoreUrl = `${FIRESTORE_BASE_URL}/users/${uid}`;
       const docRes = await fetch(firestoreUrl, {
         headers: { Authorization: `Bearer ${idToken}` },
       });
       if (docRes.ok) {
         const docJson = await docRes.json();
-        const fields = docJson.fields;
-        if (fields) {
-          if (fields.name?.stringValue) profileData.name = fields.name.stringValue;
-          if (fields.role?.stringValue) profileData.role = fields.role.stringValue as any;
-          if (fields.phone?.stringValue) profileData.phone = fields.phone.stringValue;
-          if (fields.businessId?.stringValue) profileData.businessId = fields.businessId.stringValue;
-          if (fields.businessName?.stringValue) profileData.businessName = fields.businessName.stringValue;
+        const parsed = fromFirestoreDocument<UserAccount>(docJson);
+        if (parsed) {
+          profileData = { ...profileData, ...parsed, id: uid };
         }
       }
     } catch (fsErr) {
@@ -268,6 +559,19 @@ export async function registerFirebaseBusinessOwner(params: {
       idToken = authData.idToken;
 
       try {
+        localStorage.setItem(
+          'hb_firebase_session',
+          JSON.stringify({
+            idToken,
+            refreshToken: authData.refreshToken,
+            uid,
+            email: cleanEmail,
+            displayName: params.ownerName,
+          } satisfies FirebaseSession)
+        );
+      } catch {}
+
+      try {
         await fetch(AUTH_UPDATE_URL, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -278,11 +582,32 @@ export async function registerFirebaseBusinessOwner(params: {
           }),
         });
       } catch {}
+    } else if (authData?.error?.message?.includes('EMAIL_EXISTS')) {
+      const loginRes = await loginFirebaseUser({ email: cleanEmail, password: securePassword });
+      if (loginRes.success && loginRes.session) {
+        uid = loginRes.session.uid;
+        idToken = loginRes.session.idToken;
+      }
     }
 
     // Save profile to Firestore
+    const ownerUser: UserAccount = {
+      id: uid,
+      name: params.ownerName,
+      email: cleanEmail,
+      phone: params.phone,
+      role: 'customer', // kept as applicant until admin approves
+      businessId: params.businessId,
+      businessName: params.businessName,
+      locality: params.locality || 'Kozhikode',
+      status: 'Active',
+      inquiriesCount: 0,
+      registeredAt: new Date().toISOString(),
+      lastLoginAt: new Date().toISOString(),
+    };
+
     try {
-      const firestoreUrl = `https://firestore.googleapis.com/v1/projects/${FIREBASE_CONFIG.projectId}/databases/(default)/documents/users/${uid}`;
+      const firestoreUrl = `${FIRESTORE_BASE_URL}/users/${uid}`;
       await fetch(firestoreUrl, {
         method: 'PATCH',
         headers: {
@@ -290,18 +615,7 @@ export async function registerFirebaseBusinessOwner(params: {
           ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
         },
         body: JSON.stringify({
-          fields: {
-            id: { stringValue: uid },
-            name: { stringValue: params.ownerName },
-            email: { stringValue: cleanEmail },
-            phone: { stringValue: params.phone },
-            role: { stringValue: 'customer' }, // kept as applicant until admin approves
-            businessId: { stringValue: params.businessId },
-            businessName: { stringValue: params.businessName },
-            locality: { stringValue: params.locality || 'Kozhikode' },
-            status: { stringValue: 'Active' },
-            registeredAt: { stringValue: new Date().toISOString() },
-          },
+          fields: toFirestoreFields(ownerUser as unknown as Record<string, unknown>),
         }),
       });
     } catch (e) {

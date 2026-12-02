@@ -30,6 +30,7 @@ import { Category, CategoryId, KeralaLocality } from '../types';
 import { KERALA_LOCALITIES } from '../data/mockData';
 import { getCategoryIconComponent } from '../components/common/CategoryDropdown';
 import { sanitizeMobileInput, validateIndianMobile } from '../utils/filterLogic';
+import { compressImageFile } from '../utils/imageCompression';
 
 export interface LocalityOption {
   name: string;
@@ -449,17 +450,13 @@ export const BusinessRegistrationPage: React.FC = () => {
       alert('Please select an image file (PNG, JPG, WEBP).');
       return;
     }
-    if (file.size > 8 * 1024 * 1024) {
-      alert('Photo size is too large. Please select an image under 8MB.');
+    if (file.size > 12 * 1024 * 1024) {
+      alert('Photo size is too large. Please select an image under 12MB.');
       return;
     }
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      if (typeof e.target?.result === 'string') {
-        onSuccess(e.target.result);
-      }
-    };
-    reader.readAsDataURL(file);
+    compressImageFile(file)
+      .then((compressedUrl) => onSuccess(compressedUrl))
+      .catch(() => addToast('Upload Failed', 'Could not process this image file. Please try another photo.', 'warning'));
   };
 
   const handleAutoFillCategorySamples = () => {

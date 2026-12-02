@@ -38,6 +38,7 @@ import { KERALA_LOCALITIES } from '../../data/mockData';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { ImageWithFallback } from '../../components/common/ImageWithFallback';
 import { buildWhatsAppLink, sanitizeMobileInput, validateIndianMobile } from '../../utils/filterLogic';
+import { compressImageFile } from '../../utils/imageCompression';
 
 export const OwnerDashboardPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -112,11 +113,9 @@ export const OwnerDashboardPage: React.FC = () => {
       alert('Please select an image file (PNG, JPG, WEBP).');
       return;
     }
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      if (typeof e.target?.result === 'string') onSuccess(e.target.result);
-    };
-    reader.readAsDataURL(file);
+    compressImageFile(file)
+      .then((compressedUrl) => onSuccess(compressedUrl))
+      .catch(() => addToast('Upload Failed', 'Could not process this image file. Please try another photo.', 'warning'));
   };
 
   // Review reply state

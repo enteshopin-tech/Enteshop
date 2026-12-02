@@ -23,6 +23,22 @@ import {
   loginFirebaseUser,
   registerFirebaseBusinessOwner,
   logoutFirebaseUser,
+  getStoredFirebaseSession,
+  fetchFirestoreCollection,
+  fetchFirestoreDoc,
+  saveFirestoreBusiness,
+  deleteFirestoreBusiness,
+  saveFirestoreProduct,
+  deleteFirestoreProduct,
+  saveFirestoreLead,
+  deleteFirestoreLead,
+  saveFirestoreReview,
+  saveFirestoreCategory,
+  saveFirestoreUser,
+  deleteFirestoreUser,
+  saveUserSavedPreferences,
+  fetchUserSavedPreferences,
+  seedFirestoreCollections,
 } from '../services/firebase';
 
 export interface UserProfile {
@@ -378,6 +394,113 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }, [businesses, currentUser]);
 
+  // Hydrate full live platform state from Cloud Firestore (or seed once on first boot)
+  useEffect(() => {
+    let cancelled = false;
+
+    const hydrateFromCloud = async () => {
+      try {
+        const [meta, cloudBusinesses] = await Promise.all([
+          fetchFirestoreDoc<{ seeded?: boolean }>('platform', 'meta'),
+          fetchFirestoreCollection<Business>('businesses'),
+        ]);
+
+        if (cancelled || cloudBusinesses === null) return;
+
+        if (!meta?.seeded && cloudBusinesses.length === 0) {
+          await seedFirestoreCollections({
+            businesses,
+            products,
+            reviews,
+            leads,
+            categories,
+            users,
+          });
+          return;
+        }
+
+        const [
+          cloudProducts,
+          cloudReviews,
+          cloudLeads,
+          cloudCategories,
+          cloudUsers,
+        ] = await Promise.all([
+          fetchFirestoreCollection<Product>('products'),
+          fetchFirestoreCollection<Review>('reviews'),
+          fetchFirestoreCollection<Lead>('leads'),
+          fetchFirestoreCollection<Category>('categories'),
+          fetchFirestoreCollection<UserAccount>('users'),
+        ]);
+
+        if (cancelled) return;
+
+        setBusinesses(
+          [...cloudBusinesses].sort((a, b) =>
+            (b.registeredAt || '').localeCompare(a.registeredAt || '')
+          )
+        );
+        if (cloudProducts !== null) {
+          setProducts(cloudProducts);
+        }
+        if (cloudReviews !== null) {
+          setReviews(cloudReviews);
+        }
+        if (cloudLeads !== null) {
+          setLeads(
+            [...cloudLeads].sort((a, b) =>
+              (b.createdAt || '').localeCompare(a.createdAt || '')
+            )
+          );
+        }
+        if (cloudCategories !== null && cloudCategories.length > 0) {
+          const orderMap = new Map<string, number>(CATEGORIES.map((c, idx) => [c.id, idx]));
+          setCategories(
+            [...cloudCategories].sort(
+              (a, b) => (orderMap.get(a.id) ?? 999) - (orderMap.get(b.id) ?? 999)
+            )
+          );
+        }
+        if (cloudUsers !== null) {
+          const hasAdmin = cloudUsers.some(
+            (u) => u.role === 'admin' || u.id === MOCK_USERS[0].id
+          );
+          const mergedUsers = hasAdmin ? cloudUsers : [...cloudUsers, MOCK_USERS[0]];
+          setUsers(
+            [...mergedUsers].sort((a, b) =>
+              (b.registeredAt || '').localeCompare(a.registeredAt || '')
+            )
+          );
+        }
+      } catch (err) {
+        console.warn('Cloud Firestore hydration fallback to local cache:', err);
+      }
+    };
+
+    void hydrateFromCloud();
+    return () => {
+      cancelled = true;
+    };
+    // Run once on initial mount using initial seed state if Firestore is brand new
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Load saved favourites from Cloud Firestore whenever user session changes
+  useEffect(() => {
+    if (!currentUser?.id) return;
+    let cancelled = false;
+    fetchUserSavedPreferences(currentUser.id)
+      .then((prefs) => {
+        if (cancelled || !prefs) return;
+        setSavedBusinessIds(prefs.savedBusinessIds || []);
+        setSavedProductIds(prefs.savedProductIds || []);
+      })
+      .catch((err) => console.warn('Saved preferences sync skipped:', err));
+    return () => {
+      cancelled = true;
+    };
+  }, [currentUser?.id]);
+
   // Persist saved items
   useEffect(() => {
     try {
@@ -413,16 +536,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setIsAuthModalOpen(true);
       return;
     }
-    setSavedBusinessIds((prev) => {
-      const exists = prev.includes(id);
-      const next = exists ? prev.filter((item) => item !== id) : [...prev, id];
-      addToast(
-        exists ? 'Removed from Saved' : 'Saved to favourites',
-        exists ? 'Business was removed from your saved list.' : 'You can find it anytime in your Saved tab.',
-        'info'
-      );
-      return next;
-    });
+    const exists = savedBusinessIds.includes(id);
+    const next = exists ? savedBusinessIds.filter((item) => item !== id) : [...savedBusinessIds, id];
+    setSavedBusinessIds(next);
+    void saveUserSavedPreferences(currentUser.id, next, savedProductIds);
+    addToast(
+      exists ? 'Removed from Saved' : 'Saved to favourites',
+      exists ? 'Business was removed from your saved list.' : 'You can find it anytime in your Saved tab.',
+      'info'
+    );
   };
 
   const toggleSaveProduct = (id: string) => {
@@ -431,16 +553,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setIsAuthModalOpen(true);
       return;
     }
-    setSavedProductIds((prev) => {
-      const exists = prev.includes(id);
-      const next = exists ? prev.filter((item) => item !== id) : [...prev, id];
-      addToast(
-        exists ? 'Item removed from Saved' : 'Product saved',
-        exists ? 'Removed from your saved products.' : 'Added to your saved products collection.',
-        'info'
-      );
-      return next;
-    });
+    const exists = savedProductIds.includes(id);
+    const next = exists ? savedProductIds.filter((item) => item !== id) : [...savedProductIds, id];
+    setSavedProductIds(next);
+    void saveUserSavedPreferences(currentUser.id, savedBusinessIds, next);
+    addToast(
+      exists ? 'Item removed from Saved' : 'Product saved',
+      exists ? 'Removed from your saved products.' : 'Added to your saved products collection.',
+      'info'
+    );
   };
 
   const isBusinessSaved = (id: string) => savedBusinessIds.includes(id);
@@ -450,15 +571,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     data: Omit<Business, 'id' | 'registeredAt' | 'approvalStatus' | 'subscriptionStatus' | 'subscriptionRenewalDate'>
   ): string => {
     const newId = `b-${Date.now()}`;
+    const existingUid = getStoredFirebaseSession()?.uid;
     const newBiz: Business = {
       ...data,
       id: newId,
+      ...(existingUid ? { ownerUid: existingUid } : {}),
       approvalStatus: 'Pending',
       subscriptionStatus: 'Active',
       subscriptionRenewalDate: new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0],
       registeredAt: new Date().toISOString().split('T')[0],
     };
     setBusinesses((prev) => [newBiz, ...prev]);
+    void saveFirestoreBusiness(newBiz);
 
     // Automatically sync business applicant to Firebase Auth and Firestore
     registerFirebaseBusinessOwner({
@@ -469,13 +593,27 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       businessId: newId,
       businessName: data.name,
       locality: data.locality,
-    }).catch((e) => console.warn('Firebase business owner auto-sync:', e));
+    })
+      .then((res) => {
+        if (res.success && res.uid) {
+          const updatedWithUid: Business = { ...newBiz, ownerUid: res.uid };
+          setBusinesses((prev) =>
+            prev.map((b) => (b.id === newId ? updatedWithUid : b))
+          );
+          void saveFirestoreBusiness(updatedWithUid);
+        }
+      })
+      .catch((e) => console.warn('Firebase business owner auto-sync:', e));
 
     addToast('Registration Submitted!', 'Your business profile has been submitted for verification.', 'success');
     return newId;
   };
 
   const updateBusiness = (id: string, updates: Partial<Business>) => {
+    const target = businesses.find((b) => b.id === id);
+    if (target) {
+      void saveFirestoreBusiness({ ...target, ...updates });
+    }
     setBusinesses((prev) =>
       prev.map((b) => (b.id === id ? { ...b, ...updates } : b))
     );
@@ -484,30 +622,72 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const deleteBusiness = (id: string) => {
     const biz = businesses.find((b) => b.id === id);
+    const childProducts = products.filter((p) => p.businessId === id);
+    const childLeads = leads.filter((l) => l.businessId === id);
     setBusinesses((prev) => prev.filter((b) => b.id !== id));
     setProducts((prev) => prev.filter((p) => p.businessId !== id));
     setReviews((prev) => prev.filter((r) => r.businessId !== id));
     setLeads((prev) => prev.filter((l) => l.businessId !== id));
     setSavedBusinessIds((prev) => prev.filter((bId) => bId !== id));
+    void deleteFirestoreBusiness(id);
+    childProducts.forEach((p) => void deleteFirestoreProduct(p.id));
+    childLeads.forEach((l) => void deleteFirestoreLead(l.id));
     addToast('Business Deleted', `"${biz?.name || 'Business'}" and all associated products have been removed.`, 'warning');
   };
 
   const toggleFeatureBusiness = (id: string) => {
+    const target = businesses.find((b) => b.id === id);
+    if (target) {
+      void saveFirestoreBusiness({ ...target, isFeatured: !target.isFeatured });
+    }
     setBusinesses((prev) =>
       prev.map((b) => (b.id === id ? { ...b, isFeatured: !b.isFeatured } : b))
     );
   };
 
   const updateApprovalStatus = (id: string, status: 'Approved' | 'Pending' | 'Rejected') => {
+    const targetBiz = businesses.find((b) => b.id === id);
+    if (targetBiz) {
+      void saveFirestoreBusiness({ ...targetBiz, approvalStatus: status });
+    }
     setBusinesses((prev) =>
       prev.map((b) => (b.id === id ? { ...b, approvalStatus: status } : b))
+    );
+
+    const cleanDigits = (p?: string) => (p ? p.replace(/\D/g, '').slice(-10) : '');
+    const targetRole: 'owner' | 'customer' = status === 'Approved' ? 'owner' : 'customer';
+
+    // Elevate or revert matching user accounts cleanly in local state & Firestore
+    users.forEach((u) => {
+      const matchesUser =
+        u.businessId === id ||
+        (targetBiz && (
+          (u.email && targetBiz.email && u.email.toLowerCase().trim() === targetBiz.email.toLowerCase().trim()) ||
+          u.name.toLowerCase().trim() === targetBiz.ownerName.toLowerCase().trim() ||
+          (cleanDigits(targetBiz.phone) === cleanDigits(u.phone) && cleanDigits(u.phone).length >= 10)
+        ));
+      if (matchesUser) {
+        void saveFirestoreUser({ ...u, role: targetRole, businessId: id, businessName: targetBiz?.name || u.businessName });
+      }
+    });
+    setUsers((prev) =>
+      prev.map((u) => {
+        const matchesUser =
+          u.businessId === id ||
+          (targetBiz && (
+            (u.email && targetBiz.email && u.email.toLowerCase().trim() === targetBiz.email.toLowerCase().trim()) ||
+            u.name.toLowerCase().trim() === targetBiz.ownerName.toLowerCase().trim() ||
+            (cleanDigits(targetBiz.phone) === cleanDigits(u.phone) && cleanDigits(u.phone).length >= 10)
+          ));
+        return matchesUser
+          ? { ...u, role: targetRole, businessId: id, businessName: targetBiz?.name || u.businessName }
+          : u;
+      })
     );
 
     // If current applicant's store is approved by admin, automatically elevate them to owner!
     setCurrentUser((prev) => {
       if (!prev) return prev;
-      const cleanDigits = (p?: string) => (p ? p.replace(/\D/g, '').slice(-10) : '');
-      const targetBiz = businesses.find((b) => b.id === id);
       const isMyBusiness =
         prev.businessId === id ||
         (targetBiz && (
@@ -516,11 +696,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         ));
 
       if (isMyBusiness) {
-        if (status === 'Approved') {
-          return { ...prev, role: 'owner', businessId: id };
-        } else {
-          return { ...prev, role: 'customer', businessId: id };
-        }
+        return { ...prev, role: targetRole, businessId: id };
       }
       return prev;
     });
@@ -532,10 +708,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const newId = `p-${Date.now()}`;
     const newProd: Product = { ...p, id: newId };
     setProducts((prev) => [newProd, ...prev]);
+    void saveFirestoreProduct(newProd);
     addToast('Product Added', `"${p.title}" is now visible on your profile.`, 'success');
   };
 
   const updateProduct = (id: string, updates: Partial<Product>) => {
+    const target = products.find((p) => p.id === id);
+    if (target) {
+      void saveFirestoreProduct({ ...target, ...updates });
+    }
     setProducts((prev) =>
       prev.map((p) => (p.id === id ? { ...p, ...updates } : p))
     );
@@ -544,6 +725,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const deleteProduct = (id: string) => {
     setProducts((prev) => prev.filter((p) => p.id !== id));
+    void deleteFirestoreProduct(id);
     addToast('Product Deleted', 'The product has been removed.', 'info');
   };
 
@@ -557,12 +739,34 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       createdAt: nowIso,
     };
     setLeads((prev) => [newLead, ...prev]);
+    void saveFirestoreLead(newLead);
 
     // Sync live enquiry count & last activity on matching registered user account
     const cleanEmail = (leadData.customerEmail || '').trim().toLowerCase();
     const cleanName = (leadData.customerName || '').trim().toLowerCase();
     const rawDigits = (leadData.customerMobile || '').replace(/\D/g, '').slice(-10);
     const leadDigits = rawDigits.length >= 10 && rawDigits !== '9847120990' ? rawDigits : '';
+
+    users.forEach((u) => {
+      const uEmail = (u.email || '').trim().toLowerCase();
+      const uName = (u.name || '').trim().toLowerCase();
+      const uRawDigits = (u.phone || '').replace(/\D/g, '').slice(-10);
+      const uDigits = uRawDigits.length >= 10 && uRawDigits !== '9847120990' ? uRawDigits : '';
+
+      const isMatch =
+        (cleanEmail && uEmail && uEmail === cleanEmail) ||
+        (cleanName && uEmail && uEmail === cleanName) ||
+        (cleanName && uName && uName === cleanName) ||
+        (leadDigits && uDigits && uDigits === leadDigits);
+
+      if (isMatch) {
+        void saveFirestoreUser({
+          ...u,
+          inquiriesCount: (u.inquiriesCount || 0) + 1,
+          lastLoginAt: nowIso,
+        });
+      }
+    });
 
     setUsers((prev) =>
       prev.map((u) => {
@@ -595,13 +799,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const updateLeadStatus = (id: string, status: LeadStatus) => {
+    const lastContactedAt = new Date().toISOString();
+    const target = leads.find((l) => l.id === id);
+    if (target) {
+      void saveFirestoreLead({ ...target, status, lastContactedAt });
+    }
     setLeads((prev) =>
       prev.map((l) =>
         l.id === id
           ? {
             ...l,
             status,
-            lastContactedAt: new Date().toISOString(),
+            lastContactedAt,
           }
           : l
       )
@@ -616,7 +825,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       date: 'Today',
     };
     setReviews((prev) => [newReview, ...prev]);
+    void saveFirestoreReview(newReview);
+
     // Also recalculate review count
+    const targetBiz = businesses.find((b) => b.id === reviewData.businessId);
+    if (targetBiz) {
+      const newCount = targetBiz.reviewCount + 1;
+      const newAvg = Number(((targetBiz.rating * targetBiz.reviewCount + reviewData.rating) / newCount).toFixed(2));
+      void saveFirestoreBusiness({ ...targetBiz, reviewCount: newCount, rating: newAvg });
+    }
     setBusinesses((prev) =>
       prev.map((b) => {
         if (b.id === reviewData.businessId) {
@@ -631,15 +848,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const addOwnerReply = (reviewId: string, reply: string) => {
+    const ownerReply = {
+      date: 'Today',
+      comment: reply,
+    };
+    const target = reviews.find((r) => r.id === reviewId);
+    if (target) {
+      void saveFirestoreReview({ ...target, ownerReply });
+    }
     setReviews((prev) =>
       prev.map((r) =>
         r.id === reviewId
           ? {
             ...r,
-            ownerReply: {
-              date: 'Today',
-              comment: reply,
-            },
+            ownerReply,
           }
           : r
       )
@@ -650,6 +872,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const addCategoryTag = (categoryId: string, tag: string) => {
     const trimmed = tag.trim();
     if (!trimmed) return;
+    const target = categories.find((c) => c.id === categoryId);
+    if (target && !target.subcategories.includes(trimmed)) {
+      void saveFirestoreCategory({ ...target, subcategories: [...target.subcategories, trimmed] });
+    }
     setCategories((prev) =>
       prev.map((c) => {
         if (c.id === categoryId) {
@@ -663,6 +889,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const removeCategoryTag = (categoryId: string, tag: string) => {
+    const target = categories.find((c) => c.id === categoryId);
+    if (target) {
+      void saveFirestoreCategory({
+        ...target,
+        subcategories: target.subcategories.filter((s) => s !== tag),
+      });
+    }
     setCategories((prev) =>
       prev.map((c) => {
         if (c.id === categoryId) {
@@ -683,6 +916,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       status: 'Active',
     };
     setUsers((prev) => [newUser, ...prev]);
+    void saveFirestoreUser(newUser);
 
     // Automatically sync new user to Firebase Auth and Firestore
     registerFirebaseCustomer({
@@ -694,6 +928,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const updateUserStatus = (id: string, status: 'Active' | 'Suspended') => {
+    const target = users.find((u) => u.id === id);
+    if (target) {
+      void saveFirestoreUser({ ...target, status });
+    }
     setUsers((prev) =>
       prev.map((u) => (u.id === id ? { ...u, status } : u))
     );
@@ -702,6 +940,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const deleteUser = (id: string) => {
     setUsers((prev) => prev.filter((u) => u.id !== id));
+    void deleteFirestoreUser(id);
     addToast('User Removed', 'User account removed from platform.', 'warning');
   };
 
@@ -714,9 +953,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     bizName?: string
   ) => {
     const nowIso = new Date().toISOString();
+    const cleanDigits = (p?: string) => (p ? p.replace(/\D/g, '').slice(-10) : '');
+    const pDigits = cleanDigits(phone);
+
     setUsers((prev) => {
-      const cleanDigits = (p?: string) => (p ? p.replace(/\D/g, '').slice(-10) : '');
-      const pDigits = cleanDigits(phone);
       const existingIdx = prev.findIndex((u) => {
         if (email && u.email && u.email.toLowerCase().trim() === email.toLowerCase().trim()) return true;
         if (pDigits && pDigits.length >= 10 && cleanDigits(u.phone) === pDigits) return true;
@@ -725,7 +965,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
       if (existingIdx >= 0) {
         const updated = [...prev];
-        updated[existingIdx] = {
+        const updatedUser: UserAccount = {
           ...updated[existingIdx],
           lastLoginAt: nowIso,
           name: name || updated[existingIdx].name,
@@ -735,6 +975,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           businessId: bizId || updated[existingIdx].businessId,
           businessName: bizName || updated[existingIdx].businessName,
         };
+        updated[existingIdx] = updatedUser;
+        void saveFirestoreUser(updatedUser);
         return updated;
       } else {
         const newUser: UserAccount = {
@@ -751,6 +993,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           inquiriesCount: 0,
           status: 'Active',
         };
+        void saveFirestoreUser(newUser);
         return [newUser, ...prev];
       }
     });
@@ -967,7 +1210,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (res.success && newUid) {
           setCurrentUser((prev) => (prev ? { ...prev, id: newUid } : prev));
           setUsers((prev) =>
-            prev.map((u) => (u.id === matchedUser?.id || u.email === finalEmail ? { ...u, id: newUid } : u))
+            prev.map((u) => {
+              if (u.id === matchedUser?.id || u.email === finalEmail) {
+                if (u.id !== newUid && u.id.startsWith('u-customer-')) {
+                  void deleteFirestoreUser(u.id);
+                }
+                const syncedUser: UserAccount = { ...u, id: newUid };
+                void saveFirestoreUser(syncedUser);
+                return syncedUser;
+              }
+              return u;
+            })
           );
         }
       }).catch((e) => console.warn('Firebase customer auto-sync:', e));
@@ -1008,6 +1261,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     localStorage.removeItem('hb_users');
     localStorage.removeItem('hb_saved_businesses');
     localStorage.removeItem('hb_saved_products');
+    void seedFirestoreCollections({
+      businesses: MOCK_BUSINESSES,
+      products: MOCK_PRODUCTS,
+      reviews: MOCK_REVIEWS,
+      leads: [],
+      categories: CATEGORIES,
+      users: [MOCK_USERS[0]],
+    });
     addToast('Data Reset', 'Default live platform records restored.', 'info');
   };
 
