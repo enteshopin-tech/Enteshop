@@ -1,3 +1,5 @@
+import { initializeApp, getApps, getApp } from 'firebase/app';
+import { getAuth, GoogleAuthProvider, signInWithPopup, signOut } from 'firebase/auth';
 import { Business, Category, Lead, Product, Review, UserAccount } from '../types';
 
 export const FIREBASE_CONFIG = {
@@ -9,6 +11,11 @@ export const FIREBASE_CONFIG = {
   appId: import.meta.env.VITE_FIREBASE_APP_ID || '1:276516934666:web:faaed8e1ed31ffb7087bf3',
   measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID || 'G-VL4X9ZDJ6E',
 };
+
+function getFirebaseAuth() {
+  const app = getApps().length ? getApp() : initializeApp(FIREBASE_CONFIG);
+  return getAuth(app);
+}
 
 const AUTH_SIGNUP_URL = `https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=${FIREBASE_CONFIG.apiKey}`;
 const AUTH_SIGNIN_URL = `https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${FIREBASE_CONFIG.apiKey}`;
@@ -686,10 +693,99 @@ export async function sendFirebasePasswordReset(
 }
 
 /**
+ * Sign in via Firebase Google OAuth popup and sync user session + profile.
+ */
+export async function loginWithFirebaseGoogle(): Promise<{
+  success: boolean;
+  cancelled?: boolean;
+  user?: Partial<UserAccount>;
+  session?: FirebaseSession;
+  error?: string;
+}> {
+  try {
+    const auth = getFirebaseAuth();
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
+
+    const cred = await signInWithPopup(auth, provider);
+    const firebaseUser = cred.user;
+    const idToken = await firebaseUser.getIdToken();
+    const refreshToken = firebaseUser.refreshToken || '';
+    const uid = firebaseUser.uid;
+    const email = (firebaseUser.email || '').trim().toLowerCase();
+    const displayName =
+      (firebaseUser.displayName || '').trim() ||
+      (email ? email.split('@')[0] : 'Google User');
+
+    const session: FirebaseSession = {
+      idToken,
+      refreshToken,
+      uid,
+      email,
+      displayName,
+    };
+
+    try {
+      localStorage.setItem('hb_firebase_session', JSON.stringify(session));
+    } catch {}
+
+    // Preserve existing Firestore profile (role, businessId, inquiriesCount, etc.) if returning user
+    const existingDoc = await fetchFirestoreDoc<UserAccount>('users', uid);
+    const nowIso = new Date().toISOString();
+    const mergedUser: UserAccount = existingDoc
+      ? {
+          ...existingDoc,
+          id: uid,
+          name: existingDoc.name || displayName,
+          email: existingDoc.email || email,
+          lastLoginAt: nowIso,
+        }
+      : {
+          id: uid,
+          name: displayName,
+          phone: firebaseUser.phoneNumber || '',
+          email,
+          role: 'customer',
+          locality: 'Kozhikode',
+          registeredAt: nowIso,
+          lastLoginAt: nowIso,
+          inquiriesCount: 0,
+          status: 'Active',
+        };
+
+    await saveFirestoreUser(mergedUser);
+
+    return { success: true, user: mergedUser, session };
+  } catch (err: any) {
+    const code = String(err?.code || '');
+    if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+      return { success: false, cancelled: true };
+    }
+    if (code === 'auth/popup-blocked') {
+      return {
+        success: false,
+        error: 'Popup was blocked by your browser. Please allow popups for this site and try again.',
+      };
+    }
+    if (code === 'auth/unauthorized-domain') {
+      return {
+        success: false,
+        error: 'This domain is not authorized for Google Sign-In in Firebase Console.',
+      };
+    }
+    return {
+      success: false,
+      error: err?.message || 'Google Sign-In failed. Please try again.',
+    };
+  }
+}
+
+/**
  * Sign out of Firebase session
  */
 export function logoutFirebaseUser(): void {
   try {
     localStorage.removeItem('hb_firebase_session');
+    void signOut(getFirebaseAuth());
   } catch {}
 }

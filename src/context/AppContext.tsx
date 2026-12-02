@@ -22,6 +22,7 @@ import {
   registerFirebaseCustomer,
   loginFirebaseUser,
   registerFirebaseBusinessOwner,
+  loginWithFirebaseGoogle,
   logoutFirebaseUser,
   sendFirebasePasswordReset,
   getStoredFirebaseSession,
@@ -134,6 +135,7 @@ interface AppContextType {
   requestPasswordReset: (
     identifierOrEmail: string
   ) => Promise<{ success: boolean; resolvedEmail?: string; error?: string }>;
+  loginWithGoogle: () => Promise<'customer' | 'owner' | 'admin' | false>;
   logout: () => void;
   resetAllData: () => void;
   isAuthModalOpen: boolean;
@@ -1546,6 +1548,109 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return { success: true, resolvedEmail };
   };
 
+  const loginWithGoogle = async (): Promise<'customer' | 'owner' | 'admin' | false> => {
+    const res = await loginWithFirebaseGoogle();
+    if (res.cancelled) {
+      return false;
+    }
+    if (!res.success || !res.session) {
+      addToast(
+        'Google Sign In Failed',
+        res.error || 'Unable to sign in with Google. Please try again.',
+        'error'
+      );
+      return false;
+    }
+
+    const uid = res.session.uid;
+    const googleEmail = (res.session.email || '').trim().toLowerCase();
+    const googleName =
+      (res.user?.name || res.session.displayName || '').trim() ||
+      (googleEmail ? googleEmail.split('@')[0] : 'Customer');
+
+    // Match existing profile or owned business by UID or email so roles & metrics stay intact
+    const existingUser = users.find(
+      (u) =>
+        u.id === uid ||
+        (googleEmail && u.email && u.email.toLowerCase().trim() === googleEmail)
+    );
+
+    if (existingUser?.status === 'Suspended') {
+      logoutFirebaseUser();
+      addToast('Account Suspended', 'This account has been suspended by EnteShop Admin.', 'error');
+      return false;
+    }
+
+    const matchedBiz = businesses.find(
+      (b) =>
+        b.ownerUid === uid ||
+        (googleEmail && b.email && b.email.toLowerCase().trim() === googleEmail)
+    );
+
+    let resolvedRole: 'customer' | 'owner' | 'admin' =
+      (res.user?.role as 'customer' | 'owner' | 'admin' | undefined) ||
+      existingUser?.role ||
+      'customer';
+    let resolvedBizId = res.user?.businessId || existingUser?.businessId || matchedBiz?.id;
+    let resolvedBizName = res.user?.businessName || existingUser?.businessName || matchedBiz?.name;
+
+    if (matchedBiz?.approvalStatus === 'Approved' && resolvedRole !== 'admin') {
+      resolvedRole = 'owner';
+      resolvedBizId = matchedBiz.id;
+      resolvedBizName = matchedBiz.name;
+      if (matchedBiz.ownerUid !== uid) {
+        const updatedBiz: Business = { ...matchedBiz, ownerUid: uid };
+        setBusinesses((prev) => prev.map((b) => (b.id === matchedBiz.id ? updatedBiz : b)));
+        void saveFirestoreBusiness(updatedBiz);
+      }
+    }
+
+    const nowIso = new Date().toISOString();
+    const mergedUser: UserAccount = {
+      id: uid,
+      name: existingUser?.name || googleName,
+      phone: existingUser?.phone || res.user?.phone || matchedBiz?.phone || '',
+      email: googleEmail,
+      role: resolvedRole,
+      businessId: resolvedBizId,
+      businessName: resolvedBizName,
+      locality: existingUser?.locality || res.user?.locality || matchedBiz?.locality || 'Kozhikode',
+      registeredAt: existingUser?.registeredAt || res.user?.registeredAt || nowIso,
+      lastLoginAt: nowIso,
+      inquiriesCount: existingUser?.inquiriesCount ?? res.user?.inquiriesCount ?? 0,
+      status: 'Active',
+    };
+
+    setUsers((prev) => {
+      const filtered = prev.filter(
+        (u) =>
+          u.id !== uid &&
+          (!googleEmail || !u.email || u.email.toLowerCase().trim() !== googleEmail)
+      );
+      return [mergedUser, ...filtered];
+    });
+    void saveFirestoreUser(mergedUser);
+
+    setCurrentUser({
+      id: uid,
+      name: mergedUser.name,
+      phone: mergedUser.phone,
+      email: googleEmail,
+      role: resolvedRole,
+      businessId: resolvedBizId,
+    });
+
+    addToast(
+      `Welcome, ${mergedUser.name}!`,
+      resolvedRole === 'owner'
+        ? `Signed in with Google to "${resolvedBizName || 'your store'}" dashboard.`
+        : 'Signed in securely with your Google account.',
+      'success'
+    );
+    setIsAuthModalOpen(false);
+    return resolvedRole;
+  };
+
   const logout = () => {
     setCurrentUser(null);
     localStorage.removeItem('hb_current_user');
@@ -1664,6 +1769,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         authenticateWithPassword,
         registerCustomerAccount,
         requestPasswordReset,
+        loginWithGoogle,
         logout,
         resetAllData,
         isAuthModalOpen,
