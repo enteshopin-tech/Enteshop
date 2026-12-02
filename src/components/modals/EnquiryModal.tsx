@@ -1,4 +1,4 @@
-  import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import { X, MessageCircle, Send, Calendar, User, Phone, Package, FileText } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { buildWhatsAppLink, sanitizeMobileInput, validateIndianMobile } from '../../utils/filterLogic';
@@ -27,16 +27,21 @@ export const EnquiryModal: React.FC = () => {
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  useEffect(() => {
-    if (currentUser) {
-      if (!customerName || customerName === 'Customer') setCustomerName(currentUser.name);
-      if (!customerMobile) setCustomerMobile(currentUser.phone);
-    }
-  }, [currentUser]);
-
-  // Category-aware quantity initialization
+  // Reset form fields cleanly whenever modal opens for a business/product
   useEffect(() => {
     if (!enquiryModalBusiness) return;
+
+    setCustomerName(currentUser?.name || '');
+    setCustomerMobile(currentUser?.phone || '');
+    setMobileError('');
+    setPreferredDate('');
+    setNotes('');
+    setRequirement(
+      enquiryModalProduct
+        ? `I would like to enquire about ${enquiryModalProduct.title} (${enquiryModalProduct.priceDisplay || `₹${enquiryModalProduct.price}`}). Please let me know the availability.`
+        : ''
+    );
+
     const cat = enquiryModalProduct?.category || enquiryModalBusiness.category;
     if (cat === 'bakery-cakes') {
       setQuantity('1 kg');
@@ -47,7 +52,7 @@ export const EnquiryModal: React.FC = () => {
     } else {
       setQuantity('1 unit / custom');
     }
-  }, [enquiryModalBusiness, enquiryModalProduct]);
+  }, [enquiryModalBusiness, enquiryModalProduct, currentUser]);
 
   useEffect(() => {
     if (!enquiryModalBusiness) return;
